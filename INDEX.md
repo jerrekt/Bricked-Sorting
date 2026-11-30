@@ -74,10 +74,11 @@ Material in the file name is what to load: PETG (functional, any colour), PLAred
 - **P25** v3 2026-11-26: BJ: transparent background, black outline on the green and the red brick. White card removed; highlights on c4 dropped so green can use slot 2. Only the four F_c*_r3 files changed.
 - **P25** 2026-11-26 (no file change): front mid rail height corrected. It was given as 14-11/16 in above the floor top, which measured from the floor underside (12 mm off). Use 9-7/16 in below the top edge of the front top rail.
 - **P26** v1 2026-11-26: the bars were in the frame CAD but never on a print plate; found while writing the skin build guide.
+- **Deck v6 / scanner v3** 2026-11-30 (no file change here): Nov 28-29 jobs logged from BJ's print history. RETIRED, do not reprint: first-version base 208 (does not fit 207c springs), slider 57e, door links 59 x2, servo link 59b. Current scanner linkage is rev2: saddle 213 v2 and post 212 v3 (printed), slider 57f + door links 59c x2 + servo link 59e (to print, file scanner-linkage-rev2_slider_and_links_4_PARTS.3mf in the project files). Jobs between 2026-11-25 and 2026-11-28 19:22 are not in the screenshot and not logged yet.
 
 ## Filament used
 
-**Total: 5575.19 g** (PETG 3179.29 g, PLA 1368 g, PLAred 764 g, PLAyellow 242.9 g, TPU 21 g) over 150 h of printing
+**Total: 5914.19 g** (PETG 3491.29 g, PLA 1368 g, PLAred 791 g, PLAyellow 242.9 g, TPU 21 g) over 165 h of printing
 
 Filament used, one line per Bambu job (from BJ's print history). grams source=estimate: part geometry at 2 walls / 15% infill, no supports, brim or purge (the slicer usually reads 5-15% higher); replace with source=slicer when BJ sends the grams Bambu shows for a job. Other projects (JE, SJSU SAEC, SME sign) are not counted.
 
@@ -134,6 +135,16 @@ Filament used, one line per Bambu job (from BJ's print history). grams source=es
 | 2026-11-24 21:10 | P24_v6_PETG_vac_7_black_screen | 2.8 | P24 | v6 | PETG | 128 (CAD estimate) | done | 254 vac screen (black PETG on the Cryo plate, bed 70 C; done by 2026-11-25 00:40; real time not reported) |
 | 2026-11-25 00:45 | P24_v6_PETG_vac_8_black_mouthpiece_handle_elbows | 8.0 | P24 | v6 | PETG | 385 (CAD estimate) | done | 257 vac mouthpiece, 260 vac handle, 258 vac wand elbow x3 (black PETG, Cryo plate 70 C; done by 2026-11-25 16:17 PT; real time not reported) |
 | 2026-11-25 16:20 | P24_v6_PLAyellow_vac_4_hose_port_and_pivot_cap | 1.9 | P24 | v6 | PLA | 88 (CAD estimate) | done | 256 vac hose port, 253 vac pivot cap (yellow PLA; done by 2026-11-25 19:25 PT; real time not reported. Vac complete) |
+| 2026-11-28 19:22 | 208_tray_spring_base + 207c_spring_S1 + 207c... | 3.0 | Trays v6 (plate 5) | v1 | PETG | 71 (CAD estimate) | done | 208 tray spring base (FIRST version), 207c spring S1, 207c spring S2, 207c spring S3, 207c spring S4 (RETIRED: this 208 is the old first version and does not fit 207c springs (reprinted 2026-11-29 19:36). Old 208 grams approximated with the current 208) |
+| 2026-11-28 22:51 | 207c_spring_S1 + 214_trapdoor_A_v3 + 214_tr... | 0.12 | Scanner v3 (plate 1) | v3 | PETG | 3 (estimate) | canceled | 207c spring S1, 214 trapdoor A v3, 214 trapdoor B v3 (canceled after 7 min) |
+| 2026-11-28 22:58 | 207c_spring_S1 | 0.78 | Trays v6 (plate 1) | v1 | PETG | 13 (CAD estimate) | done | 207c spring S1 (S1 printed again on its own) |
+| 2026-11-29 07:34 | 214_trapdoor_A_v3 + 214_trapdoor_B_v3 | 1.2 | Scanner v3 (plate 3) | v3 | PETG | 21 (CAD estimate) | done | 214 trapdoor A v3, 214 trapdoor B v3 (installed on scanner plate 210 v3; material not reported (PETG assumed)) |
+| 2026-11-29 10:06 | 202_feed_chute_v2_PRINT_1.stl + 227_psu_ter... | 6.2 | Deck v6 (plate 6) | v6 | PETG | 133 (CAD estimate) | done | 202 feed chute v2, 225 electronics tray 1a PSU v6, 227 PSU terminal cover (thumbnail shows chute v2, PSU tray 1a v6 and the cover; cover grams from the v7 file) |
+| 2026-11-29 18:13 | 116_panel_keeper_bottom_x-150 + 116_panel... | 1.0 | P26 | v1 | PLAred | 27 (CAD estimate) | done | 116 panel keeper bottom x4, 117 panel keeper top x4 (P26 keeper bars, all 8) |
+| 2026-11-29 19:36 | 208_tray_spring_base_PETG_PRINT_1.stl | 0.85 | Trays v6 (plate 1) | v2 | PETG | 22 (CAD estimate) | done | 208 tray spring base (current, long arm) (reprint that fits 207c springs; installed) |
+| 2026-11-29 20:45 | 57e_door_slider_for_post_v3_PRINT_1.stl + 21... | 0.95 | Scanner linkage rev1 (plate 1) | v1 | PETG | 20 (CAD estimate) | done | 57e door slider (RETIRED), 212 slider post v3 (57e is RETIRED (linkage rev2 uses slider 57f); post 212 v3 is kept. 57e grams approximated with 57f) |
+| 2026-11-29 21:58 | 59b_servo_link_45.0mm_PRINT_1.stl + 59_do... | 0.27 | Scanner linkage rev1 (plate 4) | v1 | PETG | 5 (CAD estimate) | done | 59b servo link (RETIRED), 59 door link x2 (RETIRED) (all RETIRED: the V13 links cannot pass the plate slot; rev2 uses 59c x2 and 59e) |
+| 2026-11-29 22:19 | 213_servo_saddle_v2_inserts_PRINT_1.stl | 0.75 | Scanner linkage rev2 (plate 4) | v2 | PETG | 24 (CAD estimate) | done | 213 servo saddle v2 (inserts) (kept, part of linkage rev2) |
 
 ---
 
