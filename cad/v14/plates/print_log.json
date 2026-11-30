@@ -811,7 +811,169 @@
     "253 vac pivot cap"
    ],
    "note": "yellow PLA; done by 2026-11-25 19:25 PT; real time not reported. Vac complete"
+  },
+  {
+   "date": "2026-11-28 19:22",
+   "bambu_job": "208_tray_spring_base + 207c_spring_S1 + 207c...",
+   "hours": 3.0,
+   "plate": "Trays v6 (plate 5)",
+   "version": 1,
+   "material": "PETG",
+   "grams": 71,
+   "source": "CAD estimate",
+   "status": "done",
+   "parts": [
+    "208 tray spring base (FIRST version)",
+    "207c spring S1",
+    "207c spring S2",
+    "207c spring S3",
+    "207c spring S4"
+   ],
+   "note": "RETIRED: this 208 is the old first version and does not fit 207c springs (reprinted 2026-11-29 19:36). Old 208 grams approximated with the current 208. BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
+  },
+  {
+   "date": "2026-11-28 22:51",
+   "bambu_job": "207c_spring_S1 + 214_trapdoor_A_v3 + 214_tr...",
+   "hours": 0.12,
+   "plate": "Scanner v3 (plate 1)",
+   "version": 3,
+   "material": "PETG",
+   "grams": 3,
+   "source": "estimate from time",
+   "status": "canceled",
+   "parts": [
+    "207c spring S1",
+    "214 trapdoor A v3",
+    "214 trapdoor B v3"
+   ],
+   "note": "canceled after 7 min. BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
+  },
+  {
+   "date": "2026-11-28 22:58",
+   "bambu_job": "207c_spring_S1",
+   "hours": 0.78,
+   "plate": "Trays v6 (plate 1)",
+   "version": 1,
+   "material": "PETG",
+   "grams": 13,
+   "source": "CAD estimate",
+   "status": "done",
+   "parts": [
+    "207c spring S1"
+   ],
+   "note": "S1 printed again on its own. BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
+  },
+  {
+   "date": "2026-11-29 07:34",
+   "bambu_job": "214_trapdoor_A_v3 + 214_trapdoor_B_v3",
+   "hours": 1.2,
+   "plate": "Scanner v3 (plate 3)",
+   "version": 3,
+   "material": "PETG",
+   "grams": 21,
+   "source": "CAD estimate",
+   "status": "done",
+   "parts": [
+    "214 trapdoor A v3",
+    "214 trapdoor B v3"
+   ],
+   "note": "installed on scanner plate 210 v3; material not reported (PETG assumed). BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
+  },
+  {
+   "date": "2026-11-29 10:06",
+   "bambu_job": "202_feed_chute_v2_PRINT_1.stl + 227_psu_ter...",
+   "hours": 6.2,
+   "plate": "Deck v6 (plate 6)",
+   "version": 6,
+   "material": "PETG",
+   "grams": 133,
+   "source": "CAD estimate",
+   "status": "done",
+   "parts": [
+    "202 feed chute v2",
+    "225 electronics tray 1a PSU v6",
+    "227 PSU terminal cover"
+   ],
+   "note": "thumbnail shows chute v2, PSU tray 1a v6 and the cover; cover grams from the v7 file. BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
+  },
+  {
+   "date": "2026-11-29 18:13",
+   "bambu_job": "116_panel_keeper_bottom_x-150 + 116_panel...",
+   "hours": 1.0,
+   "plate": "P26",
+   "version": 1,
+   "material": "PLAred",
+   "grams": 27,
+   "source": "CAD estimate",
+   "status": "done",
+   "parts": [
+    "116 panel keeper bottom x4",
+    "117 panel keeper top x4"
+   ],
+   "note": "P26 keeper bars, all 8. BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
+  },
+  {
+   "date": "2026-11-29 19:36",
+   "bambu_job": "208_tray_spring_base_PETG_PRINT_1.stl",
+   "hours": 0.85,
+   "plate": "Trays v6 (plate 1)",
+   "version": 2,
+   "material": "PETG",
+   "grams": 22,
+   "source": "CAD estimate",
+   "status": "done",
+   "parts": [
+    "208 tray spring base (current, long arm)"
+   ],
+   "note": "reprint that fits 207c springs; installed. BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
+  },
+  {
+   "date": "2026-11-29 20:45",
+   "bambu_job": "57e_door_slider_for_post_v3_PRINT_1.stl + 21...",
+   "hours": 0.95,
+   "plate": "Scanner linkage rev1 (plate 1)",
+   "version": 1,
+   "material": "PETG",
+   "grams": 20,
+   "source": "CAD estimate",
+   "status": "done",
+   "parts": [
+    "57e door slider (RETIRED)",
+    "212 slider post v3"
+   ],
+   "note": "57e is RETIRED (linkage rev2 uses slider 57f); post 212 v3 is kept. 57e grams approximated with 57f. BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
+  },
+  {
+   "date": "2026-11-29 21:58",
+   "bambu_job": "59b_servo_link_45.0mm_PRINT_1.stl + 59_do...",
+   "hours": 0.27,
+   "plate": "Scanner linkage rev1 (plate 4)",
+   "version": 1,
+   "material": "PETG",
+   "grams": 5,
+   "source": "CAD estimate",
+   "status": "done",
+   "parts": [
+    "59b servo link (RETIRED)",
+    "59 door link x2 (RETIRED)"
+   ],
+   "note": "all RETIRED: the V13 links cannot pass the plate slot; rev2 uses 59c x2 and 59e. BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
+  },
+  {
+   "date": "2026-11-29 22:19",
+   "bambu_job": "213_servo_saddle_v2_inserts_PRINT_1.stl",
+   "hours": 0.75,
+   "plate": "Scanner linkage rev2 (plate 4)",
+   "version": 2,
+   "material": "PETG",
+   "grams": 24,
+   "source": "CAD estimate",
+   "status": "done",
+   "parts": [
+    "213 servo saddle v2 (inserts)"
+   ],
+   "note": "kept, part of linkage rev2. BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
   }
  ],
- "updated": "2026-11-25 19:26 PT"
+ "updated": "2026-11-30 06:30 PT"
 }
