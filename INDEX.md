@@ -75,11 +75,11 @@ Material in the file name is what to load: PETG (functional, any colour), PLAred
 - **P25** 2026-11-26 (no file change): front mid rail height corrected. It was given as 14-11/16 in above the floor top, which measured from the floor underside (12 mm off). Use 9-7/16 in below the top edge of the front top rail.
 - **P26** v1 2026-11-26: the bars were in the frame CAD but never on a print plate; found while writing the skin build guide.
 - **P22** 2026-11-30: all 8 v2 roof tiles printed (moved to done/).
-- **Deck v6 / scanner v3** 2026-11-30 (no file change here): Nov 28-29 jobs logged from BJ's print history. RETIRED, do not reprint: first-version base 208 (does not fit 207c springs), slider 57e, door links 59 x2, servo link 59b. Current scanner linkage is rev2: saddle 213 v2 and post 212 v3 (printed), slider 57f (printed 2026-11-30) + door links 59c x2 + servo link 59e (still to print, file scanner-linkage-rev2_slider_and_links_4_PARTS.3mf in the project files). Jobs between 2026-11-25 and 2026-11-28 19:22 are not in the screenshot and not logged yet.
+- **Deck v6 / scanner v3** 2026-11-30 (no file change here): Nov 28-29 jobs logged from BJ's print history. RETIRED, do not reprint: first-version base 208 (does not fit 207c springs), slider 57e, door links 59 x2, servo link 59b. Current scanner linkage is rev2: saddle 213 v2 and post 212 v3 (printed), slider 57f (printed 2026-11-30) + door links 59c x2 + servo link 59e (printed 2026-11-30 by 19:00): all linkage rev2 parts are printed. Jobs between 2026-11-25 and 2026-11-28 19:22 are not in the screenshot and not logged yet.
 
 ## Filament used
 
-**Total: 6327.19 g** (PETG 3491.29 g, PLA 1368 g, PLAred 1204 g, PLAyellow 242.9 g, TPU 21 g) over 175 h of printing
+**Total: 6332.29 g** (PETG 3496.39 g, PLA 1368 g, PLAred 1204 g, PLAyellow 242.9 g, TPU 21 g) over 175 h of printing
 
 Filament used, one line per Bambu job (from BJ's print history). grams source=estimate: part geometry at 2 walls / 15% infill, no supports, brim or purge (the slicer usually reads 5-15% higher); replace with source=slicer when BJ sends the grams Bambu shows for a job. Other projects (JE, SJSU SAEC, SME sign) are not counted.
 
@@ -150,6 +150,7 @@ Filament used, one line per Bambu job (from BJ's print history). grams source=es
 | 2026-11-30 06:27 | 57f_door_slider + 114_roof_tile_c4_r1 | 0.0 | Scanner linkage rev2 + P22 | v2 | PETG/PLAred | 0 (estimate from time) | canceled | 57f door slider, 114 roof tile v2 c4_r1 (canceled after 13 s) |
 | 2026-11-30 06:27 | 57f_door_slider + 114_roof_tile_c4_r1 | 3.6 | Scanner linkage rev2 + P22 | v2 | PLAred | 56 (estimate) | done | 57f door slider, 114 roof tile v2 c4_r1 (slider printed on the roof tile plate (material as loaded, likely red PLA)) |
 | 2026-11-30 15:29 | 114_roof_tile_c4_r2_PRINT_1.stl | 1.6 | P22 | v2 | PLAred | 51 (estimate) | done | 114 roof tile v2 c4_r2 (BJ print history screenshot 2026-11-30; grams = estimate (roof tile 51 g as v1, 57f 4.8 g CAD)) |
+| 2026-11-30 by 19:00 | scanner-linkage-rev2_links_only_3_PARTS.3mf | 0 | Scanner linkage rev2 | v2 | PETG | 5.1 (CAD estimate) | done | 59c door link x2, 59e servo link (BJ said printed 7:00 PM PT; no screenshot, time unknown, PETG assumed) |
 
 ---
 
