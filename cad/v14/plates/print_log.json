@@ -975,14 +975,14 @@
    "note": "kept, part of linkage rev2. BJ print history screenshot 2026-11-30; grams = CAD estimate (2 walls / 15 %, no brim or purge), replace with the Bambu number if BJ sends it"
   },
   {
-   "date": "2026-11-30 by 17:55",
-   "bambu_job": "P22_v2_PLAred_roof_tile_c1_r1 .. c4_r2 (8 jobs)",
-   "hours": 5.8,
+   "date": "2026-11-25..28 (not in screenshots)",
+   "bambu_job": "P22_v2_PLAred_roof_tile c1_r1 .. c3_r2 (6 jobs)",
+   "hours": 4.4,
    "plate": "P22",
    "version": 2,
    "material": "PLAred",
-   "grams": 408,
-   "source": "estimate (8 x 51 g, same as v1 tiles)",
+   "grams": 306,
+   "source": "estimate",
    "status": "done",
    "parts": [
     "114 roof tile v2 c1_r1",
@@ -990,12 +990,57 @@
     "c2_r1",
     "c2_r2",
     "c3_r1",
-    "c3_r2",
-    "c4_r1",
-    "c4_r2"
+    "c3_r2"
    ],
-   "note": "BJ 2026-11-30: all roof tiles printed; dates, times and Bambu grams not sent"
+   "note": "BJ 2026-11-30: all roof tiles printed; these 6 jobs are older than the screenshots"
+  },
+  {
+   "date": "2026-11-30 06:27",
+   "bambu_job": "57f_door_slider + 114_roof_tile_c4_r1",
+   "hours": 0.0,
+   "plate": "Scanner linkage rev2 + P22",
+   "version": 2,
+   "material": "PETG/PLAred",
+   "grams": 0,
+   "source": "estimate from time",
+   "status": "canceled",
+   "parts": [
+    "57f door slider",
+    "114 roof tile v2 c4_r1"
+   ],
+   "note": "canceled after 13 s. BJ print history screenshot 2026-11-30; grams = estimate (roof tile 51 g as v1, 57f 4.8 g CAD)"
+  },
+  {
+   "date": "2026-11-30 06:27",
+   "bambu_job": "57f_door_slider + 114_roof_tile_c4_r1",
+   "hours": 3.6,
+   "plate": "Scanner linkage rev2 + P22",
+   "version": 2,
+   "material": "PLAred",
+   "grams": 56,
+   "source": "estimate",
+   "status": "done",
+   "parts": [
+    "57f door slider",
+    "114 roof tile v2 c4_r1"
+   ],
+   "note": "slider printed on the roof tile plate (material as loaded, likely red PLA). BJ print history screenshot 2026-11-30; grams = estimate (roof tile 51 g as v1, 57f 4.8 g CAD)"
+  },
+  {
+   "date": "2026-11-30 15:29",
+   "bambu_job": "114_roof_tile_c4_r2_PRINT_1.stl",
+   "hours": 1.6,
+   "plate": "P22",
+   "version": 2,
+   "material": "PLAred",
+   "grams": 51,
+   "source": "estimate",
+   "status": "done",
+   "parts": [
+    "114 roof tile v2 c4_r2"
+   ],
+   "note": "BJ print history screenshot 2026-11-30; grams = estimate (roof tile 51 g as v1, 57f 4.8 g CAD)"
   }
  ],
- "updated": "2026-11-30 17:58 PT"
+ "updated": "2026-11-30 18:00 PT"
 }
