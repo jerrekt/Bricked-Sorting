@@ -55,20 +55,20 @@
    "area_mm2": 22118
   },
   "c4_k": {
-   "bodies": 10,
-   "area_mm2": 2274
+   "bodies": 4,
+   "area_mm2": 2070
   },
   "c4_b": {
-   "bodies": 2,
-   "area_mm2": 1638
+   "bodies": 13,
+   "area_mm2": 1580
   },
   "c4_g": {
-   "bodies": 10,
-   "area_mm2": 1231
+   "bodies": 9,
+   "area_mm2": 627
   },
   "c4_r": {
-   "bodies": 4,
-   "area_mm2": 15854
+   "bodies": 17,
+   "area_mm2": 16720
   }
  }
 }

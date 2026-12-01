@@ -24,6 +24,36 @@ import os
 CARD = os.environ.get('LOGO_CARD', 'k')          # card colour: 'k' black card, 'r' no card (the red tile shows through)
 
 
+def vector_bricks():
+    """BJ 2026-11-30: the traced left bricks came out speckled (the source is a small shaded render).
+    Redrawn as clean flat bricks in the same spot: blue 2x4 with a red 2x2 on it, and the tilted green 1x2.
+    Viewer (X, z) mm, oblique view (depth offset 10, 8 per 2 studs). Returned back to front as (colour, polygon)."""
+    from shapely.geometry import Polygon as P_, Point
+    from shapely.affinity import scale as sc, rotate as rot, translate as tr
+    D = (11.0, 9.0)
+
+    def brick(x0, z0, w, h, col, studs, dep=1.0):
+        dx, dz = D[0] * dep, D[1] * dep
+        front = P_([(x0, z0), (x0 + w, z0), (x0 + w, z0 + h), (x0, z0 + h)])
+        top = P_([(x0, z0 + h), (x0 + w, z0 + h), (x0 + w + dx, z0 + h + dz), (x0 + dx, z0 + h + dz)])
+        side = P_([(x0 + w, z0), (x0 + w + dx, z0 + dz), (x0 + w + dx, z0 + h + dz), (x0 + w, z0 + h)])
+        out = [(col, side), (col, top), (col, front)]
+        for (u, v) in studs:                       # u along the width, v into the depth (0..1)
+            cx, cz = x0 + u * w + v * dx, z0 + h + v * dz
+            base = sc(Point(cx, cz).buffer(1.0), 4.0, 2.0)
+            cap = tr(base, 0, 3.0)
+            body = P_([(cx - 4.0, cz), (cx + 4.0, cz), (cx + 4.0, cz + 3.0), (cx - 4.0, cz + 3.0)])
+            out += [(col, base.union(body)), (col, cap)]
+        return out
+    # blue 2x4 (front-left at X -290, z 436), only its right 4 studs show; red 2x2 on its front-left half
+    els = brick(-292.0, 416.0, 66.0, 20.0, 'b', [(0.625, 0.75), (0.875, 0.75), (0.625, 0.25), (0.875, 0.25)])
+    els += brick(-289.0, 436.0, 33.0, 21.0, 'r', [(0.25, 0.75), (0.75, 0.75), (0.25, 0.25), (0.75, 0.25)])
+    # green 1x2: drawn level, then tipped 35 deg like the source, centred at (-233, 510)
+    g = brick(-16.0, -7.5, 32.0, 15.0, 'g', [(0.25, 0.5), (0.75, 0.5)], dep=0.6)
+    els += [(c, tr(rot(q, 35, origin=(0, 0)), -236.0, 510.0)) for c, q in g]
+    return els
+
+
 def labels():
     im = Image.open(SRC).convert('RGBA')
     im = im.resize((im.width * UP, im.height * UP), Image.LANCZOS)
@@ -72,13 +102,29 @@ def main():
         if used is not None: g = g.difference(used)
         g = g.buffer(-0.2).buffer(0.2)                  # drop slivers thinner than a nozzle line
         geo[k] = g; used = g if used is None else unary_union([used, g])
-    if CARD == 'r':                                     # BJ 2026-11-26: black outline round the green and the red brick (they sit on red)
+    if False:                                            # BJ 2026-11-26: black outline round the green and the red brick (they sit on red)
         left = sbox(CARD_X[0], CARD_Z[0], BRICK_X, CARD_Z[1])
         rb = polys((lab == list(PAL).index('r')) & ~bg, sx, sz)
         br = unary_union([g_ for g_ in (rb, geo.get('g')) if g_ is not None]).intersection(left)
         br = unary_union([p_ for p_ in (br.geoms if hasattr(br, 'geoms') else [br]) if p_.geom_type == 'Polygon' and p_.area > 30])
         ring = br.buffer(OUTLINE).difference(br).difference(unary_union([geo[c] for c in geo if c != 'k'])).intersection(card)
         geo['k'] = unary_union([geo['k'], ring]).buffer(0); used = unary_union([used, ring])
+    # BJ 2026-11-30: replace the traced left bricks with clean vector bricks (black lines between faces)
+    VB_X = -207.0                                       # everything left of this viewer X is redrawn (the black brick starts at ~-204)
+    zone = sbox(CARD_X[0], CARD_Z[0], VB_X, CARD_Z[1])
+    for k in list(geo): geo[k] = geo[k].difference(zone)
+    geo.pop('g', None)                                  # all green belongs to the bricks (drops the shadow specks)
+    for c, q in vector_bricks():
+        outer = q.buffer(0.8, join_style=1)
+        for k in list(geo):
+            if k != 'k': geo[k] = geo[k].difference(outer)
+        geo['k'] = unary_union([geo.get('k', outer), outer])
+        inner = q.buffer(-0.4, join_style=1)
+        if not inner.is_empty:
+            geo['k'] = geo['k'].difference(inner)
+            geo[c] = unary_union([geo.get(c, inner), inner])
+    for k in list(geo): geo[k] = geo[k].intersection(card).buffer(0)
+    used = unary_union(list(geo.values()))
     geo[CARD] = card.difference(used)
     prn = HERE / 'print'; info = {}
     for f in prn.glob('110_tile_F_c*_r3_ink*_PRINT_1.stl'): f.unlink()
