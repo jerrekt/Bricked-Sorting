@@ -1,8 +1,8 @@
-"""Team logo (web/assets/logo-720.png, BJ 2026-11-26) as 0.6 mm colour inlays in the front wall's top row.
+"""Team logo (web/assets/logo-720.png, BJ 2026-11-26) as colour inlays (2 layers, white 3; pocket 0.6) in the front wall's top row.
 The logo sits on a black card (was white until BJ 2026-11-26 17:56) 587 x 185 mm (viewer X -293.5..293.5, z 395..580). build_frame.py cuts the card pocket out of
 tiles 110_tile_F_c1..c4_r3; this script fills it: black (card), red, blue, white highlights, green, one STL per colour per tile, in the
 tile's print frame (outer face on the bed), so make_plate.py can group them ("tile.stl+ink.stl+...").
-Run after build_frame.py:  python3 make_logo_inks.py [logo.png]   -> print/110_tile_F_c*_r3_ink{w,r,b,k,g}_PRINT_1.stl, logo_preview.png
+Run after build_frame.py:  python3 make_logo_inks.py [logo.png]   -> print/110_tile_F_c*_r3_ink{w,r,b,k,g,f}_PRINT_1.stl (f = red backfill), logo_preview.png
 """
 import sys, json
 from pathlib import Path
@@ -13,11 +13,15 @@ from shapely.ops import unary_union
 
 HERE = Path(__file__).resolve().parent
 SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / 'logo-720.png'
-CARD_X, CARD_Z, INK_T = (-293.5, 293.5), (395.0, 580.0), 0.6
+CARD_X, CARD_Z, INK_T = (-293.5, 293.5), (395.0, 580.0), 0.6     # INK_T = pocket depth in the tile (build_frame.py), unchanged
+# BJ 2026-12-01 (P25 v5): "for the color only needs 2-3 layers". Colours are 2 layers (0.4 at 0.2 mm layers); white keeps 3 layers
+# (0.6) because 2 layers of white over the red tile shows pink. The 0.2 left under the colours is backfilled in red (slot 1, the
+# tile's own filament, so no extra AMS swap): its own part, 110_tile_F_c*_r3_inkf, so the tile STLs stay byte-identical.
+COLOUR_T = {'w': 0.6}; COLOUR_T_DEFAULT = 0.4
 ROW_Z = (373.0, 612.0); COLS_F = [(-336.0, -180.0), (-180.0, 0.0), (0.0, 180.0), (180.0, 336.0)]     # world x
 PAL = {'r': [(228, 35, 28), (150, 40, 40), (225, 110, 40)], 'b': [(25, 120, 235), (30, 60, 150)], 'k': [(35, 35, 38), (90, 90, 95)],
        'g': [(165, 200, 70), (120, 150, 50)], 'w': [(255, 255, 255), (225, 225, 230)]}
-RGB = {'w': (245, 245, 245), 'r': (201, 26, 9), 'b': (30, 95, 201), 'k': (27, 27, 27), 'g': (120, 170, 50)}
+RGB = {'f': (201, 26, 9), 'w': (245, 245, 245), 'r': (201, 26, 9), 'b': (30, 95, 201), 'k': (27, 27, 27), 'g': (120, 170, 50)}
 UP = 4
 BRICK_X, OUTLINE = -195.0, 1.6     # the bricks are left of this viewer X; outline width
 import os
@@ -144,19 +148,31 @@ def main():
                 kept[best] = unary_union([kept[best], wp.buffer(0.02)])
             del kept['w']
         kept[CARD] = card.intersection(col).difference(unary_union(list(kept.values())).buffer(0)) if kept else card.intersection(col)
+        thin = [kept[c] for c in kept if c != CARD and COLOUR_T.get(c, COLOUR_T_DEFAULT) < INK_T]
+        back = None                                                  # under the 2-layer colours: red from their top to the pocket floor
+        if thin:                                                     # (grown 0.02 so colours touching at a point don't pinch the mesh)
+            back = unary_union(thin).buffer(0.02, join_style=2).intersection(card.intersection(col))
+            thick = [kept[c] for c in kept if c != CARD and COLOUR_T.get(c, COLOUR_T_DEFAULT) >= INK_T]
+            if thick: back = back.difference(unary_union(thick))
+            back = back.buffer(0)
+        if back is not None: kept['f'] = back                         # inkf: red backfill part (AMS slot 1, same as the tile)
         for k, part in kept.items():
             ps = [p for p in (part.geoms if hasattr(part, 'geoms') else [part]) if p.geom_type == 'Polygon' and p.area > 0.3]
             if not ps: continue
+            t = INK_T - COLOUR_T_DEFAULT if k == 'f' else INK_T if k == CARD else COLOUR_T.get(k, COLOUR_T_DEFAULT)
+            layers = [(p, t, 0.0) for p in ps]
+            if k == 'f':
+                layers = [(p, INK_T - COLOUR_T_DEFAULT, COLOUR_T_DEFAULT) for p in ps]
             ms = []
-            for p in ps:
-                m = trimesh.creation.extrude_polygon(p, INK_T)
-                v = m.vertices.copy(); v[:, 0] = -v[:, 0] - xc; v[:, 1] = v[:, 1] - zc     # viewer (X, z) -> the tile's bed frame (x - xc, z - zc)
+            for p, h, z0 in layers:
+                m = trimesh.creation.extrude_polygon(p, h)
+                v = m.vertices.copy(); v[:, 0] = -v[:, 0] - xc; v[:, 1] = v[:, 1] - zc; v[:, 2] += z0   # viewer (X, z) -> the tile's bed frame (x - xc, z - zc)
                 m.vertices = v; m.invert(); ms.append(m)                                    # mirrored in x: flip the winding back
             m = trimesh.util.concatenate(ms)
             m.export(prn / f'110_tile_F_c{ci + 1}_r3_ink{k}_PRINT_1.stl')
-            info[f'c{ci + 1}_{k}'] = dict(bodies=len(ps), area_mm2=round(sum(p.area for p in ps)))
+            info[f'c{ci + 1}_{k}'] = dict(bodies=len(ps), area_mm2=round(sum(p.area for p in ps)), layers=round(t / 0.2))
             meshes_prev.append((k, part))
-    (HERE / 'logo_inks.json').write_text(json.dumps(dict(card_X=CARD_X, card_z=CARD_Z, ink_t=INK_T, source=SRC.name, parts=info), indent=1))
+    (HERE / 'logo_inks.json').write_text(json.dumps(dict(card_X=CARD_X, card_z=CARD_Z, ink_t=INK_T, colour_t=COLOUR_T, colour_t_default=COLOUR_T_DEFAULT, source=SRC.name, parts=info), indent=1))
     # flat preview of what prints (viewer's view), tile seams as thin lines
     S = 3.0; W_, H_ = int(672 * S), int((ROW_Z[1] - ROW_Z[0]) * S)
     img = np.full((H_, W_, 3), (201, 26, 9), np.uint8)
@@ -169,7 +185,7 @@ def main():
                 pass
     # holes: repaint in priority order instead (white first, then colours)
     img[:] = (201, 26, 9)
-    for k in [CARD] + [c for c in ('k', 'r', 'g', 'b', 'w') if c != CARD]:
+    for k in [CARD] + [c for c in ('k', 'r', 'g', 'b', 'w') if c != CARD]:   # (inkf is hidden behind the colours)
         for kk, part in meshes_prev:
             if kk != k: continue
             for p in (part.geoms if hasattr(part, 'geoms') else [part]):
