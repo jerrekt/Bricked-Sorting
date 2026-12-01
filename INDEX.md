@@ -75,11 +75,11 @@ Material in the file name is what to load: PETG (functional, any colour), PLAred
 - **P25** 2026-11-26 (no file change): front mid rail height corrected. It was given as 14-11/16 in above the floor top, which measured from the floor underside (12 mm off). Use 9-7/16 in below the top edge of the front top rail.
 - **P26** v1 2026-11-26: the bars were in the frame CAD but never on a print plate; found while writing the skin build guide.
 - **P22** 2026-11-30: all 8 v2 roof tiles printed (moved to done/).
-- **Deck v6 / scanner v3** 2026-11-30 (no file change here): Nov 28-29 jobs logged from BJ's print history. RETIRED, do not reprint: first-version base 208 (does not fit 207c springs), slider 57e, door links 59 x2, servo link 59b. Current scanner linkage is rev2: saddle 213 v2 and post 212 v3 (printed), slider 57f + door links 59c x2 + servo link 59e (to print, file scanner-linkage-rev2_slider_and_links_4_PARTS.3mf in the project files). Jobs between 2026-11-25 and 2026-11-28 19:22 are not in the screenshot and not logged yet.
+- **Deck v6 / scanner v3** 2026-11-30 (no file change here): Nov 28-29 jobs logged from BJ's print history. RETIRED, do not reprint: first-version base 208 (does not fit 207c springs), slider 57e, door links 59 x2, servo link 59b. Current scanner linkage is rev2: saddle 213 v2 and post 212 v3 (printed), slider 57f (printed 2026-11-30) + door links 59c x2 + servo link 59e (still to print, file scanner-linkage-rev2_slider_and_links_4_PARTS.3mf in the project files). Jobs between 2026-11-25 and 2026-11-28 19:22 are not in the screenshot and not logged yet.
 
 ## Filament used
 
-**Total: 6322.19 g** (PETG 3491.29 g, PLA 1368 g, PLAred 1199 g, PLAyellow 242.9 g, TPU 21 g) over 171 h of printing
+**Total: 6327.19 g** (PETG 3491.29 g, PLA 1368 g, PLAred 1204 g, PLAyellow 242.9 g, TPU 21 g) over 175 h of printing
 
 Filament used, one line per Bambu job (from BJ's print history). grams source=estimate: part geometry at 2 walls / 15% infill, no supports, brim or purge (the slicer usually reads 5-15% higher); replace with source=slicer when BJ sends the grams Bambu shows for a job. Other projects (JE, SJSU SAEC, SME sign) are not counted.
 
@@ -146,7 +146,10 @@ Filament used, one line per Bambu job (from BJ's print history). grams source=es
 | 2026-11-29 20:45 | 57e_door_slider_for_post_v3_PRINT_1.stl + 21... | 0.95 | Scanner linkage rev1 (plate 1) | v1 | PETG | 20 (CAD estimate) | done | 57e door slider (RETIRED), 212 slider post v3 (57e is RETIRED (linkage rev2 uses slider 57f); post 212 v3 is kept. 57e grams approximated with 57f) |
 | 2026-11-29 21:58 | 59b_servo_link_45.0mm_PRINT_1.stl + 59_do... | 0.27 | Scanner linkage rev1 (plate 4) | v1 | PETG | 5 (CAD estimate) | done | 59b servo link (RETIRED), 59 door link x2 (RETIRED) (all RETIRED: the V13 links cannot pass the plate slot; rev2 uses 59c x2 and 59e) |
 | 2026-11-29 22:19 | 213_servo_saddle_v2_inserts_PRINT_1.stl | 0.75 | Scanner linkage rev2 (plate 4) | v2 | PETG | 24 (CAD estimate) | done | 213 servo saddle v2 (inserts) (kept, part of linkage rev2) |
-| 2026-11-30 by 17:55 | P22_v2_PLAred_roof_tile_c1_r1 .. c4_r2 (8 jobs) | 5.8 | P22 | v2 | PLAred | 408 (estimate (8 x 51 g, same as v1 tiles)) | done | 114 roof tiles v2 c1..c4 r1/r2, one each (BJ 2026-11-30: "i got all the roof tiles"; dates, times and Bambu grams not sent) |
+| 2026-11-25..28 (not in screenshots) | P22_v2_PLAred_roof_tile c1_r1 .. c3_r2 (6 jobs) | 4.4 | P22 | v2 | PLAred | 306 (estimate) | done | 114 roof tile v2 c1_r1, c1_r2, c2_r1, c2_r2, c3_r1, c3_r2 (BJ 2026-11-30: all roof tiles printed; these 6 jobs are older than the screenshots) |
+| 2026-11-30 06:27 | 57f_door_slider + 114_roof_tile_c4_r1 | 0.0 | Scanner linkage rev2 + P22 | v2 | PETG/PLAred | 0 (estimate from time) | canceled | 57f door slider, 114 roof tile v2 c4_r1 (canceled after 13 s) |
+| 2026-11-30 06:27 | 57f_door_slider + 114_roof_tile_c4_r1 | 3.6 | Scanner linkage rev2 + P22 | v2 | PLAred | 56 (estimate) | done | 57f door slider, 114 roof tile v2 c4_r1 (slider printed on the roof tile plate (material as loaded, likely red PLA)) |
+| 2026-11-30 15:29 | 114_roof_tile_c4_r2_PRINT_1.stl | 1.6 | P22 | v2 | PLAred | 51 (estimate) | done | 114 roof tile v2 c4_r2 (BJ print history screenshot 2026-11-30; grams = estimate (roof tile 51 g as v1, 57f 4.8 g CAD)) |
 
 ---
 
