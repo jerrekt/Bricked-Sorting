@@ -45,11 +45,27 @@ _LOCKS = [
     (("white_balance_automatic", "white_balance_temperature_auto"), 0, ("white_balance_temperature",)),
     (("auto_exposure", "exposure_auto"), 1, ("exposure_time_absolute", "exposure_absolute")),
 ]
+_AUTO_ON = {"focus_automatic_continuous": 1, "focus_auto": 1, "white_balance_automatic": 1,
+            "white_balance_temperature_auto": 1, "auto_exposure": 3, "exposure_auto": 3}
 
 
 def _v4l2(*args):
     r = subprocess.run(["v4l2-ctl", "-d", DEV_PATH] + list(args), capture_output=True, text=True, timeout=5)
     return r.returncode == 0, (r.stdout + r.stderr).strip()
+
+
+def unlock_controls():
+    """Turn auto focus, white balance and exposure back on. The camera keeps the last lock
+    (or values someone set by hand with v4l2-ctl) until it loses power, so without this a
+    restart would just lock the old values again instead of what auto picks now."""
+    try:
+        ok, listing = _v4l2("--list-ctrls")
+    except (OSError, subprocess.SubprocessError):
+        return
+    have = {line.split()[0] for line in listing.splitlines() if " 0x" in line}
+    for name, value in _AUTO_ON.items():
+        if name in have:
+            _v4l2("-c", "%s=%d" % (name, value))
 
 
 def lock_controls():
@@ -152,6 +168,8 @@ def _capture():
                 logging.warning("Camera %s not available; retrying in 3 s", DEVICE)
                 time.sleep(3)
                 continue
+            if LOCK:
+                unlock_controls()
             lock_at = time.time() + 3 if (LOCK or CONTROLS) else None  # let auto settle first
 
         if lock_at and time.time() >= lock_at:

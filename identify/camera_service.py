@@ -16,6 +16,9 @@ Settings (environment variables, kept in ~/.bricked_camera.env by setup_camera.s
   STABLE_FRAMES  still frames in a row before sending, default 2
   EMPTY_FRAMES   empty frames in a row before re-arming, default 3
   SCAN_INTERVAL  seconds between frames, default 0.5
+  REBASE_SECONDS if the picture stays still this long without the tray looking empty,
+                 take it as the new empty tray and scan again, default 30 (0 = off).
+                 Fixes the loop getting stuck after the camera is moved.
 """
 import logging
 import os
@@ -35,6 +38,7 @@ EMPTY_PCT = float(os.environ.get("EMPTY_PCT", "0.2"))
 MOVING_PCT = float(os.environ.get("MOVING_PCT", "0.3"))
 STABLE_FRAMES = int(os.environ.get("STABLE_FRAMES", "2"))
 EMPTY_FRAMES = int(os.environ.get("EMPTY_FRAMES", "3"))
+REBASE_SECONDS = float(os.environ.get("REBASE_SECONDS", "30"))
 RETRY_MAX = 60.0  # seconds, longest wait between tries while /identify is down
 
 TRAY_CROP = [float(x) for x in os.environ.get("TRAY_CROP", "0.0,0.0,1.0,1.0").split(",")]
@@ -106,6 +110,7 @@ def main():
     last_frame = None
     retry_wait = 0.0     # grows while /identify fails
     next_try = 0.0
+    still_since = None   # when the picture last stopped changing while the tray counts as occupied
 
     while True:
         try:
@@ -130,9 +135,24 @@ def main():
                         empty_count = 0
                         last_frame = None
                         empty_reference = current_gray
+                        still_since = None
                         logging.info("Tray is empty again")
                 else:
                     empty_count = 0
+                    # The picture never goes back to the remembered empty tray (camera moved,
+                    # light changed, piece stuck): once it has been still long enough, start over.
+                    if movement < MOVING_PCT:
+                        still_since = still_since or time.monotonic()
+                        if REBASE_SECONDS > 0 and time.monotonic() - still_since >= REBASE_SECONDS:
+                            logging.info("Picture still for %.0f s but not the empty tray; "
+                                         "taking it as the new empty tray", REBASE_SECONDS)
+                            occupied = False
+                            stable_count = 0
+                            last_frame = None
+                            empty_reference = current_gray
+                            still_since = None
+                    else:
+                        still_since = None
 
             elif difference > OCCUPIED_PCT:
                 if movement < MOVING_PCT:
