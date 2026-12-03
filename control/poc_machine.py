@@ -83,7 +83,7 @@ CHUTE_WAIT = env("CHUTE_WAIT", 4)                # s to wait when the laptop bri
 CHUTE_TIMEOUT = env("CHUTE_TIMEOUT", 10)
 UNKNOWN_BIN = os.environ.get("UNKNOWN_BIN", "2-8")
 LIVE_STATE = os.environ.get("LIVE_STATE_URL", "https://bricked-api.adsuaracloud.com/live/state")
-PAUSE_RETRY = env("PAUSE_RETRY", 60)
+PAUSE_RETRY = env("PAUSE_RETRY", 5)                # s before trying again after a PAUSE (BJ: 60 s too long)
 
 log = logging.getLogger("machine")
 
