@@ -263,9 +263,14 @@ class Doors:
 
     def settle(self):
         stable, prev, end = 0, None, time.monotonic() + SETTLE_TIMEOUT
+        log.info("SETTLE: waiting for the piece to stop (up to %.0f s)", SETTLE_TIMEOUT)
         while time.monotonic() < end:
+            t = time.monotonic()
             frame, pct, cen, crop, mask = self.look()
-            if pct > MIN_BLOB_PCT and prev and np.hypot(cen[0] - prev[0], cen[1] - prev[1]) < SETTLE_PX:
+            moved = np.hypot(cen[0] - prev[0], cen[1] - prev[1]) if (pct > MIN_BLOB_PCT and prev is not None) else None
+            log.info("  settle photo: blob %.2f %%, moved %s px, took %.2f s", pct,
+                     "-" if moved is None else f"{moved:.1f}", time.monotonic() - t)
+            if moved is not None and moved < SETTLE_PX:
                 stable += 1
                 if stable >= cam.STABLE_FRAMES:
                     return frame
