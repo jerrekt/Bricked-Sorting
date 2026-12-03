@@ -12,7 +12,7 @@ Bin switches (pi_bin_switches.py) use GPIO 16, 20, 23, 24, 25, so nothing clashe
 
 Usage (one test at a time; Ctrl+C stops everything safely):
   python3 poc_motor_test.py drum   [--revs 1] [--rpm 15] [--reverse]
-  python3 poc_motor_test.py servo  [--closed 45] [--open 135] [--cycles 3]
+  python3 poc_motor_test.py servo  [--closed 60] [--open 0] [--cycles 3]
   python3 poc_motor_test.py trays  [--duty 0.5] [--secs 5]
   python3 poc_motor_test.py sweep  [--start 0.2] [--stop 1.0] [--step 0.1] [--secs 3]
   python3 poc_motor_test.py all
@@ -51,8 +51,10 @@ def drum(revs=1.0, rpm=15.0, reverse=False):
         en.off(); step.close(); d.close(); en.close()
 
 
-def servo(closed=45, open_=135, cycles=3):
+def servo(closed=60, open_=0, cycles=3):
     # MG996R: about 0.5 to 2.5 ms for 0 to 180 degrees.
+    # As built (BJ 2026-12-02): 60 = doors shut, 0 = open. Higher angles drive the doors PAST shut
+    # and broke a part at 135, so never go above about 65.
     s = AngularServo(SERVO, min_angle=0, max_angle=180, min_pulse_width=0.0005, max_pulse_width=0.0025)
     try:
         print(f"servo: closed {closed} deg, open {open_} deg, {cycles} cycles")
@@ -89,7 +91,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="test", required=True)
     a = sub.add_parser("drum"); a.add_argument("--revs", type=float, default=1); a.add_argument("--rpm", type=float, default=15); a.add_argument("--reverse", action="store_true")
-    a = sub.add_parser("servo"); a.add_argument("--closed", type=float, default=45); a.add_argument("--open", type=float, default=135); a.add_argument("--cycles", type=int, default=3)
+    a = sub.add_parser("servo"); a.add_argument("--closed", type=float, default=60); a.add_argument("--open", type=float, default=0); a.add_argument("--cycles", type=int, default=3)
     a = sub.add_parser("trays"); a.add_argument("--duty", type=float, default=0.5); a.add_argument("--secs", type=float, default=5)
     a = sub.add_parser("sweep"); a.add_argument("--start", type=float, default=0.2); a.add_argument("--stop", type=float, default=1.0); a.add_argument("--step", type=float, default=0.1); a.add_argument("--secs", type=float, default=3)
     sub.add_parser("all")
