@@ -219,6 +219,28 @@ class Doors:
         i = max(keep, key=lambda j: stats[j, cv2.CC_STAT_AREA])
         return float(stats[i, cv2.CC_STAT_AREA]) / mask.size * 100.0, tuple(cents[i]), c, mask
 
+    def colour(self, frame):
+        """Rough colour name of the biggest blob (stage 1 has no /identify). The doors are
+        neutral grey, so their colour is used to correct the camera's colour cast first."""
+        pct, _, c, mask = self.measure(frame)
+        if pct <= 0:
+            return "no"
+        inner = cv2.erode(mask, np.ones((5, 5), np.uint8))
+        px = c[(inner if inner.any() else mask) > 0].astype(np.float32)
+        door = np.median(c.reshape(-1, 3), axis=0).astype(np.float32) + 1
+        bgr = np.clip(np.median(px, axis=0) * (door.mean() / door), 0, 255).astype(np.uint8)
+        h, s_, v = cv2.cvtColor(bgr.reshape(1, 1, 3), cv2.COLOR_BGR2HSV)[0, 0]
+        h = int(h) * 2  # OpenCV hue is 0-179
+        if s_ < 60:
+            return "white" if v > 170 else "light grey" if v > 110 else "dark grey" if v > 60 else "black"
+        if v < 70:
+            return "dark " + ("red" if h < 20 or h >= 330 else "blue" if 190 <= h < 260 else "green" if 80 <= h < 190 else "brown")
+        for top, name in ((15, "red"), (40, "orange"), (70, "yellow"), (90, "lime"), (165, "green"),
+                          (200, "teal"), (255, "blue"), (290, "purple"), (335, "pink"), (360, "red")):
+            if h < top:
+                return name
+        return "red"
+
     def look(self):
         frame = cam.get_frame()
         return (frame,) + self.measure(frame)
@@ -310,9 +332,10 @@ def run(hw, chute):
                 continue
             t0 = time.monotonic()
             if DOORS_ONLY:
-                log.info("PIECE: settled on the doors (stage 1: no /identify, no chute)")
+                name = doors.colour(frame)
+                log.info("PIECE: %s piece settled on the doors (stage 1: colour only, no /identify, no chute)", name)
                 drop(hw, doors)
-                log.info("DONE in %.1f s", time.monotonic() - t0)
+                log.info("DONE: %s piece dropped in %.1f s", name, time.monotonic() - t0)
                 quiet_since = time.monotonic()
                 continue
             try:
