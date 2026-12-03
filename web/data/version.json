@@ -1,6 +1,6 @@
 {
- "version": "V1.039",
+ "version": "V1.040",
  "date": "2026-12-03",
- "note": "Live page: Machine panel with POC manual buttons (shake, look, identify, doors, drop, auto, drum, stop), queued on the server and run by the Pi (control/poc_manual.py --web)",
+ "note": "Live page loads live.js with a version tag, so a browser or Cloudflare cache cannot keep the old script (Machine panel did not show)",
  "rule": "One bump per merged pull request. Run python3 tools/bump_version.py \"What changed\" before opening the PR."
 }
