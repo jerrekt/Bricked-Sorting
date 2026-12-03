@@ -48,7 +48,8 @@ def env(name, default, cast=float):
 DRUM_STEPS = env("DRUM_STEPS", 400, int)        # small drum move per FEED (1600 = one motor turn)
 DRUM_RPM = env("DRUM_RPM", 15)
 DRUM_REVERSE = env("DRUM_REVERSE", 0, int) == 1
-TRAY_DUTY = env("TRAY_DUTY", 0.5)                # from the sweep: lowest % that moves bricks on BOTH trays
+TRAY_MAX = env("TRAY_MAX", 0.20)                 # BJ 2026-12-03: 50 % is far too strong, stay within 0-20 %
+TRAY_DUTY = min(env("TRAY_DUTY", 0.15), TRAY_MAX) # provisional: BJ testing 5/10/15/20 %
 TRAY_ON = env("TRAY_ON", 0.4)
 TRAY_OFF = env("TRAY_OFF", 0.3)
 EMPTY_TIMEOUT = env("EMPTY_TIMEOUT", 12)         # s of shaking with no piece = trays empty

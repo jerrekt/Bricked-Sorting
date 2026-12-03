@@ -27,7 +27,7 @@ sudo systemctl stop bricked-camera
 set -a; . ~/.bricked_camera.env; set +a
 
 # 3. Your numbers from the motor test
-export TRAY_DUTY=0.5 DOOR_CLOSED=60 DOOR_OPEN=0 DRUM_RPM=15 DRUM_STEPS=400
+export TRAY_DUTY=0.15 DOOR_CLOSED=60 DOOR_OPEN=0 DRUM_RPM=15 DRUM_STEPS=400
 
 # 4. Dry run: no motors, put a piece on the doors by hand, check the log shows the bin
 python3 control/poc_machine.py --dry-run
@@ -45,7 +45,8 @@ Empty doors when you start: the first photo is the "empty" reference.
 |---|---|---|
 | DRUM_STEPS | 400 | drum move per feed (1600 = one motor turn). More pieces per feed = bigger |
 | DRUM_RPM / DRUM_REVERSE | 15 / 0 | from the motor test |
-| TRAY_DUTY | 0.5 | from the sweep: lowest value that moves bricks on both trays |
+| TRAY_DUTY | 0.15 | provisional, BJ testing 0.05-0.20; always capped at TRAY_MAX |
+| TRAY_MAX | 0.20 | hard cap: 0.5 shook far too hard (BJ 2026-12-03) |
 | TRAY_ON / TRAY_OFF | 0.4 / 0.3 s | shake pulse; shorter ON = fewer double pieces |
 | EMPTY_TIMEOUT | 12 s | shaking with no piece = trays empty |
 | MAX_EMPTY_FEEDS | 3 | empty feeds in a row before PAUSE |
