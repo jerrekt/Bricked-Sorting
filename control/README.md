@@ -23,7 +23,7 @@ Runs the whole POC sort: drum -> trays -> doors camera -> `/identify` -> chute -
 6. **DROP:** doors open, doors shut, then check the shut doors are clear (one more try, then PAUSE) -> back to SHAKE.
 7. **Trays empty:** `EMPTY_TIMEOUT` (12 s) of shaking with no piece -> FEED again. 3 feeds in a row with nothing -> PAUSE.
 
-**PAUSE** stops the trays, shuts the doors, releases the drum, logs the reason and tries again after 60 s. Ctrl+C stops for good. (The Live page has no status endpoint yet, so the reason shows in this log only.)
+**PAUSE** stops the trays, shuts the doors, releases the drum, logs the reason and tries again after `PAUSE_RETRY` (5 s). Ctrl+C stops for good. (The Live page has no status endpoint yet, so the reason shows in this log only.)
 
 ## Run it (Ethan, on the Pi)
 Motor test first (`docs/electrical/poc_motor_test.py`) so the numbers below are real.
