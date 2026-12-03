@@ -10,7 +10,8 @@ Runs the whole POC sort: drum -> trays -> doors camera -> `/identify` -> chute -
 ### What the loop needs from the camera
 - `SNAPSHOT_URL`: a URL that returns **one JPEG of the doors** each time it is fetched (default `http://127.0.0.1:8001/snapshot`, from `bricked-camera-stream`).
 - `TRAY_CROP`: the door area in that picture (x0,y0,x1,y1 as fractions), from `~/.bricked_camera.env`.
-- Empty doors at start: the first photo is the "empty" reference.
+- `TRAY_CROP` should sit **inside** the dark grey doors. A brick is found in each photo by its colour against the doors, with no remembered empty picture, so the camera shaking a little does not matter (6 % of each edge is trimmed and bands across the crop are ignored).
+- Check it with the doors shut: `python3 control/poc_machine.py --check-camera` prints the biggest blob (empty doors should read about 0, a brick above `MIN_BLOB_PCT`) and saves pictures to `~/poc_debug/` (left: camera, right: what counts as a piece).
 - Nothing else may send pieces to `/identify` at the same time (stop the camera loop first).
 
 ## The loop
@@ -19,7 +20,7 @@ Runs the whole POC sort: drum -> trays -> doors camera -> `/identify` -> chute -
 3. **SETTLE:** piece seen -> trays off -> 2 still frames.
 4. **IDENTIFY:** one photo -> `/identify` -> bin code (`NO_LEGO` with something on the doors -> `2-8`).
 5. **ROUTE:** waits if that bin's switch says it is lifted out; then chute to the bin (Arduino `OK 1-3`, or a fixed wait when the laptop bridge drives it).
-6. **DROP:** doors open, check empty (one retry), doors close -> back to SHAKE.
+6. **DROP:** doors open, doors shut, then check the shut doors are clear (one more try, then PAUSE) -> back to SHAKE.
 7. **Trays empty:** `EMPTY_TIMEOUT` (12 s) of shaking with no piece -> FEED again. 3 feeds in a row with nothing -> PAUSE.
 
 **PAUSE** stops the trays, shuts the doors, releases the drum, logs the reason and tries again after 60 s. Ctrl+C stops for good. (The Live page has no status endpoint yet, so the reason shows in this log only.)
@@ -49,7 +50,6 @@ python3 control/poc_machine.py
 # 6. When done: Ctrl+C, then give the camera loop back
 sudo systemctl start bricked-camera
 ```
-Empty doors when you start: the first photo is the "empty" reference.
 
 ## Settings (environment variables)
 | Name | Default | What |
@@ -64,6 +64,11 @@ Empty doors when you start: the first photo is the "empty" reference.
 | MAX_EMPTY_FEEDS | 3 | empty feeds in a row before PAUSE |
 | DOOR_CLOSED / DOOR_OPEN / DOOR_HOLD | 110 / 0 / 0.8 s | as built: 110 shut, 0 open (servo detaches after each move) |
 | SERVO_MAX | 115 | closed + 5; the loop refuses door angles above this (higher drives the doors past shut) |
+| COLOR_DELTA | 30 | colour step (any channel, 0-255) from the door colour that counts as brick |
+| MIN_BLOB_PCT | 0.5 | biggest blob above this % of the door crop = a piece |
+| CROP_MARGIN | 0.06 | share trimmed off each crop edge so a camera shift keeps the window edge out |
+| SETTLE_PX | 4 | blob centre moves less than this between photos = piece is still |
+| SAVE_DEBUG / DEBUG_DIR | 1 / ~/poc_debug | save a picture on every "seen" and "still there" |
 | CHUTE_WAIT | 4 s | wait for the laptop-driven chute |
 | UNKNOWN_BIN | 2-8 | where non-LEGO / unknown goes |
 
