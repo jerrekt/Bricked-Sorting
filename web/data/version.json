@@ -1,6 +1,6 @@
 {
- "version": "V1.038",
- "date": "2026-11-27",
- "note": "Task board cleanup: drop cardboard-POC, decided and duplicate tasks; Pi instead of XIAO in final firmware tasks; CT 150 lockdown done; new heat-set insert task (hw-13)",
+ "version": "V1.039",
+ "date": "2026-12-03",
+ "note": "Live page: Machine panel with POC manual buttons (shake, look, identify, doors, drop, auto, drum, stop), queued on the server and run by the Pi (control/poc_manual.py --web)",
  "rule": "One bump per merged pull request. Run python3 tools/bump_version.py \"What changed\" before opening the PR."
 }

@@ -4,6 +4,9 @@ Site and repo version. One bump per merged pull request (see `tools/bump_version
 It counts updates to this repo, not how finished the machine is; the Tasks page shows that.
 V1.001 to V1.014 were numbered afterwards, in merge order.
 
+## V1.039 · 2026-12-03
+- Live page: Machine panel with POC manual buttons (shake, look, identify, doors, drop, auto, drum, stop), queued on the server and run by the Pi (control/poc_manual.py --web)
+
 ## V1.038 · 2026-11-27
 - Task board cleanup: drop cardboard-POC, decided and duplicate tasks; Pi instead of XIAO in final firmware tasks; CT 150 lockdown done; new heat-set insert task (hw-13)
 
