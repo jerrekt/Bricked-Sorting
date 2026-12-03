@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VFILE = ROOT / "web" / "data" / "version.json"
 BADGE = re.compile(r'(<a class="ver"[^>]*>)V\d+\.\d{3}(</a>)')
+ASSET_V = re.compile(r'(assets/[\w./-]+\.(?:js|css)\?v=)V\d+\.\d{3}')  # cache-busting: browsers fetch the new file
 
 
 def pages():
@@ -40,7 +41,8 @@ def bump(message: str) -> int:
     data.update(version=new, date=today, note=message)
     VFILE.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
     for p in pages():
-        p.write_text(BADGE.sub(lambda m: m.group(1) + new + m.group(2), p.read_text()))
+        p.write_text(ASSET_V.sub(lambda m: m.group(1) + new,
+                                 BADGE.sub(lambda m: m.group(1) + new + m.group(2), p.read_text())))
     log = ROOT / "CHANGELOG.md"
     text = log.read_text()
     head, _, rest = text.partition("\n## ")
