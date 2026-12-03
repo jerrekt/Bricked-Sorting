@@ -17,6 +17,7 @@ import live  # noqa: E402
 
 TOKEN = "t" * 32
 BINS_TOKEN = "b" * 32
+M_TOKEN = "m" * 32
 PW = "test-only-pass"
 ROOT = Path(__file__).resolve().parents[3]  # repo root (web/data has the real bins and piece list)
 
@@ -35,6 +36,7 @@ def c(tmp_path, monkeypatch):
     monkeypatch.setenv("BRICKED_LIVE_TOKEN", TOKEN)
     monkeypatch.setenv("BRICKED_BINS_TOKEN", BINS_TOKEN)
     monkeypatch.setenv("BRICKED_SIM_CONTROL", "1")
+    monkeypatch.setenv("BRICKED_MACHINE_TOKEN", M_TOKEN)
     monkeypatch.setenv("BRICKED_TEAM_PASSWORD_SHA256", hashlib.sha256(PW.encode()).hexdigest())
     monkeypatch.setenv("BRICKED_SITE_NAMES", "Branden,Ethan,Marshall,Vivek")
     monkeypatch.setenv("BRICKED_DATA_DIR", str(ROOT / "web" / "data"))
@@ -285,3 +287,61 @@ def test_recounted_zeroes_that_bin_without_switches(c):
     s = c.get("/live/state").json()
     assert live.HUB.counts["live"] == {"1-5": 3} and live.HUB.counts["sim"] == {}
     assert s["bins"]["recount"] == []
+
+
+# ---------- POC machine buttons ----------
+
+def mctl(c, cmd, arg=0, pw=PW):
+    return c.post("/live/control", json={"name": "Branden", "password": pw, "action": "machine", "cmd": cmd, "arg": arg})
+
+
+def pi_next(c, token=M_TOKEN, wait=0):
+    return c.get(f"/live/machine/next?wait={wait}", headers={"Authorization": f"Bearer {token}"})
+
+
+def test_machine_needs_pi_connected(c):
+    r = mctl(c, "open")
+    assert r.status_code == 409
+
+
+def test_machine_command_round_trip(c):
+    assert pi_next(c).json() == {}                      # Pi checks in, nothing queued
+    assert c.get("/live/machine").json()["online"]
+    assert mctl(c, "shake", 99).status_code == 200      # capped at 10 s
+    cmd = pi_next(c).json()
+    assert cmd["cmd"] == "shake" and cmd["arg"] == 10 and cmd["by"] == "Branden"
+    assert c.get("/live/machine").json()["busy"]["cmd"] == "shake"
+    r = c.post("/live/machine/result", json={"id": cmd["id"], "ok": True, "text": "shook 10 s"},
+               headers={"Authorization": f"Bearer {M_TOKEN}"})
+    assert r.status_code == 200
+    st = c.get("/live/machine").json()
+    assert st["busy"] is None and st["log"][0]["text"] == "shook 10 s" and st["log"][0]["cmd"] == "shake"
+
+
+def test_machine_needs_password_token_and_known_cmd(c, monkeypatch):
+    pi_next(c)
+    assert mctl(c, "open", pw="wrong").status_code == 401
+    assert mctl(c, "rm -rf").status_code == 400
+    assert pi_next(c, token="x" * 32).status_code == 401
+    assert c.post("/live/machine/result", json={"id": 1}, headers={"Authorization": "Bearer " + TOKEN}).status_code == 401
+    monkeypatch.setenv("BRICKED_MACHINE_TOKEN", "")
+    assert mctl(c, "open").status_code == 503
+
+
+def test_machine_queue_limit_and_stop_jumps(c):
+    pi_next(c)
+    for _ in range(live.MACHINE_QUEUE):
+        assert mctl(c, "look").status_code == 200
+    assert mctl(c, "look").status_code == 429
+    assert mctl(c, "stop").status_code == 200
+    st = c.get("/live/machine").json()
+    assert [q["cmd"] for q in st["queued"]] == ["stop"]
+    assert pi_next(c).json()["cmd"] == "stop"
+
+
+def test_machine_buttons_not_capped_by_control_limit(c):
+    pi_next(c)
+    for i in range(30):
+        assert mctl(c, "look").status_code in (200, 429)
+        pi_next(c)
+    assert mctl(c, "look").status_code == 200

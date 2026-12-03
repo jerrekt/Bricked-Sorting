@@ -2,6 +2,16 @@
 
 Runs the whole POC sort: drum -> trays -> doors camera -> `/identify` -> chute -> drop. Agreed with BJ 2026-12-02.
 
+## Manual control (`poc_manual.py`)
+For the POC video: run each step by hand, from the keyboard or from the **Machine** panel on the Live page.
+```bash
+set -a; . ~/.bricked_camera.env; set +a
+python3 control/poc_manual.py            # keyboard: s, o, c, d, l, i, a, f, x, q (h for help)
+python3 control/poc_manual.py --web      # Live page buttons; needs BRICKED_MACHINE_TOKEN (same value as the server)
+```
+The Pi only connects out: it long-polls `GET /live/machine/next` and posts each outcome to `/live/machine/result`.
+Page buttons use the team password, need `BRICKED_SIM_CONTROL=1` and `BRICKED_MACHINE_TOKEN` on the server, and queue at most 5 commands (Stop clears the queue). Add `--drum` to allow Drum feed.
+
 ## Stages (BJ 2026-12-03)
 1. **Trays + doors (now):** `--doors-only`. Shake 1 s at 20 %, stop, wait 0.3 s, scan the doors. Nothing there means shake again. A piece there means wait until it is still, then open, check empty, and shut. No drum, no `/identify`, no chute: put bricks on V1 by hand.
 2. **Add identify + chute:** run without `--doors-only`.

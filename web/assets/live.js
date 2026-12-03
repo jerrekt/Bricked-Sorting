@@ -310,6 +310,7 @@
       recent = []; evs.slice(-12).forEach(addRecent); evs.forEach(note); drawStats();
       if (evs.length) showPiece(evs[evs.length - 1]);
       drawCounts(); $('ctl').hidden = false; $('b-reset').hidden = false;
+      if (!TEST && $('mach').hidden) { $('mach').hidden = false; mPoll(); }
       if (!TEST) drawBins(s.bins);
     });
   }
@@ -336,6 +337,53 @@
     $('dlg-pass').required = !local; $('dlg-pass').parentNode.hidden = local;
     $('dlg').showModal(); ($('dlg-name').value ? $('dlg-pass') : $('dlg-name')).focus();
   }
+  /* ---------- POC machine buttons: queued on the server, run by the Pi (control/poc_manual.py --web) ---------- */
+  var M_LABEL = { shake: 'Shake', look: 'Look', identify: 'Identify', open: 'Open doors', close: 'Close doors',
+                  drop: 'Drop', auto: 'Auto: next piece', feed: 'Drum feed', stop: 'Stop' };
+  var mPending = null, mTimer = null;
+  function mArg(cmd) { return cmd === 'shake' ? +$('m-secs').value : cmd === 'feed' ? 400 : 0; }
+  function mSend(cmd, name, pw) {
+    $('m-err').textContent = '';
+    return fetch(API + '/live/control', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name, password: pw, action: 'machine', cmd: cmd, arg: mArg(cmd) }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (res) {
+        if (res.ok) { drawMachine(res.j.machine); mPoll(); }
+        return res;
+      });
+  }
+  function drawMachine(m) {
+    if (!m) return;
+    var st = $('m-status');
+    st.textContent = m.online ? 'Pi: connected' : 'Pi: not connected (run control/poc_manual.py --web)';
+    st.className = 'muted small ' + (m.online ? 'on' : 'off');
+    var rows = [];
+    if (m.busy) rows.push('<li class="wait">running: ' + esc(M_LABEL[m.busy.cmd] || m.busy.cmd) + ' (' + esc(m.busy.by) + ')</li>');
+    (m.queued || []).forEach(function (q) { rows.push('<li class="wait">waiting: ' + esc(M_LABEL[q.cmd] || q.cmd) + '</li>'); });
+    (m.log || []).slice(0, 8).forEach(function (l) {
+      var t = new Date(l.at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+      rows.push('<li' + (l.ok ? '' : ' class="bad"') + '>' + esc(t) + ' · ' + esc(M_LABEL[l.cmd] || l.cmd) + ': ' + esc(l.text) + '</li>');
+    });
+    $('m-log').innerHTML = rows.join('');
+  }
+  function mPoll(fast) {
+    clearTimeout(mTimer);
+    getJSON(API + '/live/machine').then(function (m) {
+      drawMachine(m);
+      mTimer = setTimeout(mPoll, (m.busy || (m.queued || []).length) ? 700 : 4000);
+    }, function () { mTimer = setTimeout(mPoll, 5000); });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-m]'), function (b) {
+    b.addEventListener('click', function () {
+      var cmd = b.getAttribute('data-m');
+      if (pass && lastName) {  /* already signed in on this page: no dialog */
+        mSend(cmd, lastName, pass).then(function (res) {
+          if (!res.ok) { if (res.status === 401) { pass = ''; mPending = cmd; ask('machine', M_LABEL[cmd]); } else $('m-err').textContent = res.j.detail || 'That did not work.'; }
+        }, function () { $('m-err').textContent = 'Could not reach the server.'; });
+      } else { mPending = cmd; ask('machine', M_LABEL[cmd]); }
+    });
+  });
+
   $('b-start').addEventListener('click', function () { ask('start', 'Start simulator'); });
   $('b-stop').addEventListener('click', function () { ask('stop', 'Stop simulator'); });
   $('b-reset').addEventListener('click', function () { ask('reset', 'Reset bin counts'); });
@@ -346,6 +394,14 @@
     if (!name) { $('dlg-err').textContent = 'Pick your name.'; return; }
     if (TEST && pending === 'recounted') { lastName = name; $('dlg').close(); emptiedHere(pendingCode); return; }
     $('dlg-ok').disabled = true;
+    if (pending === 'machine') {
+      mSend(mPending, name, pw).then(function (res) {
+        $('dlg-ok').disabled = false;
+        if (!res.ok) { $('dlg-err').textContent = res.j.detail || 'That did not work. Try again.'; return; }
+        pass = pw; lastName = name; $('dlg').close();
+      }, function () { $('dlg-ok').disabled = false; $('dlg-err').textContent = 'Could not reach the server.'; });
+      return;
+    }
     fetch(API + '/live/control', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name, password: pw, action: pending, code: pendingCode, rate: +$('rate').value, minutes: 5 }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })

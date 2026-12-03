@@ -46,6 +46,9 @@ SENSOR_STALE = 90         # seconds without a Pi update before the switches coun
 BIN_CODE = re.compile(r"^(?:[12]-[1-8]|[FB][1-8])$")   # floor-slot now, V14 drawer codes later
 DRAWERS = {"front", "back"}
 NO_STORE = {"Cache-Control": "no-store"}
+MACHINE_CMDS = {"shake", "open", "close", "drop", "look", "identify", "auto", "feed", "stop"}
+MACHINE_QUEUE = 5         # commands waiting for the Pi; more are refused
+MACHINE_STALE = 40        # seconds without a Pi poll before the page shows it offline
 DATA_BASE = "https://raw.githubusercontent.com/jerrekt/Bricked-Sorting/main/web/data/"
 
 
@@ -80,6 +83,12 @@ class Hub:
             self.drawers_open: list[str] = []
             self.sensors_at = 0.0
             self.bins_rev = 0
+            # POC manual machine control: commands from the page, picked up by the Pi
+            self.mq: deque = deque(maxlen=MACHINE_QUEUE)
+            self.m_next = 1
+            self.m_seen = 0.0
+            self.m_busy: dict | None = None
+            self.m_log: deque = deque(maxlen=12)
 
     def set_bins(self, open_codes: list[str], drawers: list[str]) -> None:
         """The Pi sends the full list of open bins each time; work out what changed."""
@@ -308,6 +317,64 @@ def live_bins(body: Bins, request: Request):
     return {"ok": True, **HUB.bins_state()}
 
 
+# ---------- POC manual machine control (page buttons -> queue -> Pi) ----------
+# The Pi never takes inbound connections: control/poc_manual.py --web long-polls /live/machine/next
+# with BRICKED_MACHINE_TOKEN, runs the command, and posts the outcome to /live/machine/result.
+
+def machine_state() -> dict:
+    with HUB.lock:
+        return {"online": time.time() - HUB.m_seen < MACHINE_STALE, "seen_at": HUB.m_seen,
+                "queued": [{"id": c["id"], "cmd": c["cmd"]} for c in HUB.mq],
+                "busy": HUB.m_busy, "log": list(HUB.m_log)}
+
+
+@router.get("/live/machine")
+def live_machine():
+    need_enabled()
+    return JSONResponse(machine_state(), headers=NO_STORE)
+
+
+@router.get("/live/machine/next")
+async def live_machine_next(request: Request, wait: int = 20):
+    need_enabled()
+    if not token_ok(request.headers.get("authorization", ""), "BRICKED_MACHINE_TOKEN"):
+        raise HTTPException(401, "bad token")
+    end = time.time() + max(0, min(int(wait), WAIT_MAX))
+    while True:
+        with HUB.lock:
+            HUB.m_seen = time.time()
+            if HUB.mq:
+                cmd = HUB.mq.popleft()
+                HUB.m_busy = dict(cmd, started=round(time.time(), 3))
+                return JSONResponse(cmd, headers=NO_STORE)
+        if time.time() >= end:
+            return JSONResponse({}, headers=NO_STORE)
+        await asyncio.sleep(0.3)
+
+
+class MachineResult(BaseModel):
+    id: int
+    ok: bool = True
+    text: str = ""
+
+
+@router.post("/live/machine/result")
+def live_machine_result(body: MachineResult, request: Request):
+    need_enabled()
+    if not token_ok(request.headers.get("authorization", ""), "BRICKED_MACHINE_TOKEN"):
+        raise HTTPException(401, "bad token")
+    if core.LIMITS.over("live:machine", INGEST_LIMIT, INGEST_WINDOW):
+        raise HTTPException(429, "slow down")
+    core.LIMITS.add("live:machine")
+    with HUB.lock:
+        busy = HUB.m_busy if HUB.m_busy and HUB.m_busy.get("id") == body.id else {"id": body.id, "cmd": "?", "by": ""}
+        HUB.m_log.appendleft({"id": body.id, "cmd": busy.get("cmd"), "by": busy.get("by", ""), "ok": body.ok,
+                              "text": core.clean(body.text, 300), "at": round(time.time(), 3)})
+        HUB.m_busy = None
+        HUB.m_seen = time.time()
+    return {"ok": True}
+
+
 # ---------- readers (website and Marshall's bridge) ----------
 
 @router.get("/live/state")
@@ -398,6 +465,8 @@ class Control(BaseModel):
     rate: float = 0.5
     minutes: float = 5
     code: str = ""      # bin code, only for "recounted"
+    cmd: str = ""       # machine command, only for "machine"
+    arg: float = 0      # machine command argument (shake seconds, drum steps)
 
 
 def control_gate(request: Request, body: Control) -> str:
@@ -414,9 +483,10 @@ def control_gate(request: Request, body: Control) -> str:
     name = core.clean(body.name, 70)
     if name not in core.CFG.names:
         raise HTTPException(400, "Pick your name from the list.")
-    if core.LIMITS.over(who + ":control", 20, 600):
+    bucket, limit = (":machine", 150) if body.action == "machine" else (":control", 20)  # buttons are pressed a lot
+    if core.LIMITS.over(who + bucket, limit, 600):
         raise HTTPException(429, "Too many changes. Wait a few minutes.")
-    core.LIMITS.add(who + ":control")
+    core.LIMITS.add(who + bucket)
     return name
 
 
@@ -462,7 +532,30 @@ def live_control(body: Control, request: Request, bg: BackgroundTasks):
                 HUB.recount = set()
                 HUB.bins_rev += 1
         text = f"**{name}** reset the Live bin counts"
+    elif act == "machine":
+        if len(core.env("BRICKED_MACHINE_TOKEN")) < 24:
+            raise HTTPException(503, "Machine control is turned off (no Pi token on the server).")
+        cmd = body.cmd.strip().lower()
+        if cmd not in MACHINE_CMDS:
+            raise HTTPException(400, "unknown machine command")
+        arg = 0.0
+        if cmd == "shake":
+            arg = min(max(float(body.arg or 1), 0.2), 10)
+        elif cmd == "feed":
+            arg = float(min(max(int(body.arg or 400), 50), 1600))
+        with HUB.lock:
+            if time.time() - HUB.m_seen > MACHINE_STALE:
+                raise HTTPException(409, "The Pi is not connected. Start control/poc_manual.py --web on it.")
+            if cmd == "stop":
+                HUB.mq.clear()  # stop jumps the queue
+                HUB.mq.appendleft({"id": HUB.m_next, "cmd": cmd, "arg": 0.0, "by": name})
+            elif len(HUB.mq) >= MACHINE_QUEUE:
+                raise HTTPException(429, "Wait: the machine still has commands to run.")
+            else:
+                HUB.mq.append({"id": HUB.m_next, "cmd": cmd, "arg": arg, "by": name})
+            HUB.m_next += 1
+        return {"ok": True, "machine": machine_state()}
     else:
-        raise HTTPException(400, "action must be start, stop, reset or recounted")
+        raise HTTPException(400, "action must be start, stop, reset, recounted or machine")
     bg.add_task(core.post_feed, text)
     return {"ok": True, **HUB.state()["sim"]}

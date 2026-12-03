@@ -20,6 +20,16 @@
 <link rel="stylesheet" href="assets/site.css">
 <link rel="stylesheet" href="assets/demo.css">
 <style>
+.machine .m-btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.machine .btn.danger{border-color:#c0392b;color:#c0392b}
+.machine .m-log{list-style:none;margin:8px 0 0;padding:0;font:13px/1.5 "IBM Plex Mono",monospace}
+.machine .m-log li{padding:3px 0;border-top:1px solid rgba(127,127,127,.2);overflow-wrap:anywhere}
+.machine .m-log .bad{color:#c0392b}
+.machine .m-log .wait{opacity:.6}
+.machine #m-status.on{color:#2e8b57}
+.machine #m-status.off{color:#c0392b}
+</style>
+<style>
 .live{padding-top:16px;padding-bottom:24px;display:grid;gap:16px}
 .top-grid{display:grid;gap:16px}
 @media (min-width:820px){.top-grid{grid-template-columns:1.2fr 1fr;align-items:start}}
@@ -107,7 +117,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="assets/intro.js"></script>
 <header class="top"><div class="wrap">
   <a class="logo" href="./"><img class="logo-img" src="assets/logo-320.png" srcset="assets/logo-320.png 1x, assets/logo-720.png 2x" width="127" height="40" alt="Bricked Sorting"></a>
-  <a class="ver" href="https://github.com/jerrekt/Bricked-Sorting/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" title="Site version: what changed">V1.038</a>
+  <a class="ver" href="https://github.com/jerrekt/Bricked-Sorting/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" title="Site version: what changed">V1.039</a>
   <nav><a href="./">About</a><a href="demo.html">Demo</a><a href="live.html" aria-current="page">Live</a><a href="tasks.html">Tasks</a><a href="parts.html">Parts</a><a href="prints.html">Prints</a><a href="camera.html">Camera</a></nav>
 </div></header>
 
@@ -160,6 +170,25 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <h2>Recent pieces</h2>
     <ul class="recent" id="recent"></ul>
     <p class="empty" id="recent-empty">None yet.</p>
+  </section>
+
+  <section class="card machine" id="mach" hidden>
+    <div class="floors-head"><h2>Machine (POC manual control)</h2><span class="muted small" id="m-status">Pi: checking...</span></div>
+    <p class="muted small">Each button runs once on the machine. Team password needed the first time. Stop clears anything waiting.</p>
+    <div class="ctl m-btns">
+      <button class="btn small" type="button" data-m="shake">Shake</button>
+      <select id="m-secs" aria-label="Shake time"><option value="0.5">0.5 s</option><option value="1" selected>1 s</option><option value="2">2 s</option><option value="5">5 s</option></select>
+      <button class="btn small" type="button" data-m="look">Look</button>
+      <button class="btn small" type="button" data-m="identify">Identify</button>
+      <button class="btn small" type="button" data-m="open">Open doors</button>
+      <button class="btn small" type="button" data-m="close">Close doors</button>
+      <button class="btn small primary" type="button" data-m="drop">Drop</button>
+      <button class="btn small primary" type="button" data-m="auto">Auto: next piece</button>
+      <button class="btn small" type="button" data-m="feed">Drum feed</button>
+      <button class="btn small danger" type="button" data-m="stop">Stop</button>
+    </div>
+    <p class="err" id="m-err" role="alert"></p>
+    <ul class="m-log" id="m-log"></ul>
   </section>
 
   <details class="card tools" id="ctl" hidden>
