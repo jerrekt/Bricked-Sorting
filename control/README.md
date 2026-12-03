@@ -51,7 +51,7 @@ Empty doors when you start: the first photo is the "empty" reference.
 | TRAY_ON / TRAY_OFF | 0.4 / 0.3 s | shake pulse; shorter ON = fewer double pieces |
 | EMPTY_TIMEOUT | 12 s | shaking with no piece = trays empty |
 | MAX_EMPTY_FEEDS | 3 | empty feeds in a row before PAUSE |
-| DOOR_CLOSED / DOOR_OPEN / DOOR_HOLD | 60 / 0 / 0.8 s | as built: 60 shut, 0 open |
+| DOOR_CLOSED / DOOR_OPEN / DOOR_HOLD | 110 / 0 / 0.8 s | as built: 110 shut, 0 open (servo detaches after each move) |
 | SERVO_MAX | 115 | closed + 5; the loop refuses door angles above this (higher drives the doors past shut) |
 | CHUTE_WAIT | 4 s | wait for the laptop-driven chute |
 | UNKNOWN_BIN | 2-8 | where non-LEGO / unknown goes |
