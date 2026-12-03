@@ -49,7 +49,8 @@ DRUM_STEPS = env("DRUM_STEPS", 400, int)        # small drum move per FEED (1600
 DRUM_RPM = env("DRUM_RPM", 15)
 DRUM_REVERSE = env("DRUM_REVERSE", 0, int) == 1
 TRAY_MAX = env("TRAY_MAX", 0.20)                 # BJ 2026-12-03: 50 % is far too strong, stay within 0-20 %
-TRAY_DUTY = min(env("TRAY_DUTY", 0.15), TRAY_MAX) # provisional: BJ testing 5/10/15/20 %
+TRAY_DUTY = min(env("TRAY_DUTY", 0.15), TRAY_MAX) # BJ 2026-12-03: 5/10 % nothing, 15/20 % move
+TRAY_KICK = env("TRAY_KICK", 0.15)              # s at TRAY_MAX at the start of each pulse so the motors spin up (10 % did nothing)
 TRAY_ON = env("TRAY_ON", 0.4)
 TRAY_OFF = env("TRAY_OFF", 0.3)
 EMPTY_TIMEOUT = env("EMPTY_TIMEOUT", 12)         # s of shaking with no piece = trays empty
@@ -99,8 +100,11 @@ class Hardware:
         self.en.off()  # release so the drum is not held hot between feeds
 
     def trays_on(self, on):
-        if not self.dry:
-            self.trays.value = TRAY_DUTY if on else 0
+        if self.dry:
+            return
+        if on and TRAY_KICK > 0:
+            self.trays.value = TRAY_MAX; time.sleep(TRAY_KICK)  # kick so 15 % starts reliably
+        self.trays.value = TRAY_DUTY if on else 0
 
     def doors(self, open_):
         log.info("DOORS %s", "OPEN" if open_ else "CLOSE")
@@ -214,7 +218,7 @@ def run(hw, chute):
         seen_any = False
         quiet_since = time.monotonic()
         while time.monotonic() - quiet_since < EMPTY_TIMEOUT:
-            hw.trays_on(True); time.sleep(TRAY_ON)
+            hw.trays_on(True); time.sleep(max(0.0, TRAY_ON - TRAY_KICK))
             hw.trays_on(False); time.sleep(TRAY_OFF)
             if not doors.occupied():
                 continue

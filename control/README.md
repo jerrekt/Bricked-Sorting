@@ -45,7 +45,8 @@ Empty doors when you start: the first photo is the "empty" reference.
 |---|---|---|
 | DRUM_STEPS | 400 | drum move per feed (1600 = one motor turn). More pieces per feed = bigger |
 | DRUM_RPM / DRUM_REVERSE | 15 / 0 | from the motor test |
-| TRAY_DUTY | 0.15 | provisional, BJ testing 0.05-0.20; always capped at TRAY_MAX |
+| TRAY_DUTY | 0.15 | BJ test: 0.05/0.10 did nothing, 0.15/0.20 move; capped at TRAY_MAX |
+| TRAY_KICK | 0.15 s | each pulse starts at TRAY_MAX for this long so the motors spin up; 0 = off |
 | TRAY_MAX | 0.20 | hard cap: 0.5 shook far too hard (BJ 2026-12-03) |
 | TRAY_ON / TRAY_OFF | 0.4 / 0.3 s | shake pulse; shorter ON = fewer double pieces |
 | EMPTY_TIMEOUT | 12 s | shaking with no piece = trays empty |
