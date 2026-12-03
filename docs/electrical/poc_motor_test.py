@@ -58,10 +58,12 @@ def servo(closed=60, open_=0, cycles=3):
     s = AngularServo(SERVO, min_angle=0, max_angle=180, min_pulse_width=0.0005, max_pulse_width=0.0025)
     try:
         print(f"servo: closed {closed} deg, open {open_} deg, {cycles} cycles")
-        s.angle = closed; time.sleep(1.0)
+        def move(a):  # move, then stop pulses: holding PWM made the servo jitter (BJ 2026-12-03)
+            s.angle = a; time.sleep(0.8); s.detach()
+        move(closed)
         for i in range(cycles):
-            print(f"  cycle {i + 1}: open"); s.angle = open_; time.sleep(1.0)
-            print(f"  cycle {i + 1}: close"); s.angle = closed; time.sleep(1.0)
+            print(f"  cycle {i + 1}: open"); move(open_); time.sleep(0.5)
+            print(f"  cycle {i + 1}: close"); move(closed); time.sleep(0.5)
     finally:
         s.detach(); s.close()  # stop pulses so the servo does not buzz
 
