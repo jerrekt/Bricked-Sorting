@@ -35,7 +35,9 @@ def drum(revs=1.0, rpm=15.0, reverse=False):
     # EN is active LOW on the TMC2209: low = coils on, high = off (free to turn).
     en = DigitalOutputDevice(EN, active_high=False, initial_value=False)
     step = DigitalOutputDevice(STEP, initial_value=False)
-    d = DigitalOutputDevice(DIR, initial_value=reverse)
+    # As built (BJ 2026-12-03): DIR HIGH turns the drum counter-clockwise seen from the hopper, the right way.
+    # --reverse turns it the other way (only for un-jamming).
+    d = DigitalOutputDevice(DIR, initial_value=not reverse)
     n = int(abs(revs) * STEPS_PER_REV)
     half = 60.0 / (rpm * STEPS_PER_REV) / 2
     print(f"drum: {revs} rev at {rpm} rpm, {'reverse' if reverse else 'forward'} ({n} steps)")
