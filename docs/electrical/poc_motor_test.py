@@ -68,7 +68,11 @@ def servo(closed=60, open_=0, cycles=3):
         s.detach(); s.close()  # stop pulses so the servo does not buzz
 
 
-def trays(duty=0.5, secs=5.0):
+TRAY_MAX = 0.20  # BJ 2026-12-03: 50 % shook far too hard, stay within 0-20 %
+
+
+def trays(duty=0.15, secs=5.0):
+    duty = min(duty, TRAY_MAX)
     p = PWMOutputDevice(TRAYS, frequency=200, initial_value=0)
     try:
         print(f"trays V1+V2: {duty * 100:.0f} % for {secs} s")
@@ -77,7 +81,8 @@ def trays(duty=0.5, secs=5.0):
         p.value = 0; p.close()
 
 
-def sweep(start=0.2, stop=1.0, step=0.1, secs=3.0):
+def sweep(start=0.05, stop=0.20, step=0.05, secs=3.0):
+    stop = min(stop, TRAY_MAX)
     p = PWMOutputDevice(TRAYS, frequency=200, initial_value=0)
     try:
         v = start
@@ -94,8 +99,8 @@ def main():
     sub = ap.add_subparsers(dest="test", required=True)
     a = sub.add_parser("drum"); a.add_argument("--revs", type=float, default=1); a.add_argument("--rpm", type=float, default=15); a.add_argument("--reverse", action="store_true")
     a = sub.add_parser("servo"); a.add_argument("--closed", type=float, default=60); a.add_argument("--open", type=float, default=0); a.add_argument("--cycles", type=int, default=3)
-    a = sub.add_parser("trays"); a.add_argument("--duty", type=float, default=0.5); a.add_argument("--secs", type=float, default=5)
-    a = sub.add_parser("sweep"); a.add_argument("--start", type=float, default=0.2); a.add_argument("--stop", type=float, default=1.0); a.add_argument("--step", type=float, default=0.1); a.add_argument("--secs", type=float, default=3)
+    a = sub.add_parser("trays"); a.add_argument("--duty", type=float, default=0.15); a.add_argument("--secs", type=float, default=5)
+    a = sub.add_parser("sweep"); a.add_argument("--start", type=float, default=0.05); a.add_argument("--stop", type=float, default=0.20); a.add_argument("--step", type=float, default=0.05); a.add_argument("--secs", type=float, default=3)
     sub.add_parser("all")
     x = ap.parse_args()
     try:
@@ -104,7 +109,7 @@ def main():
         elif x.test == "trays": trays(x.duty, x.secs)
         elif x.test == "sweep": sweep(x.start, x.stop, x.step, x.secs)
         else:
-            servo(cycles=1); drum(revs=1); trays(duty=0.5, secs=3)
+            servo(cycles=1); drum(revs=1); trays(duty=0.15, secs=3)
     except KeyboardInterrupt:
         print("\nstopped")
         sys.exit(1)
