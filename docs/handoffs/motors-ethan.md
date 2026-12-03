@@ -34,7 +34,7 @@ If gpiozero is missing: `sudo apt-get install -y python3-gpiozero python3-lgpio`
 cd ~/bricked-poc
 python3 poc_motor_test.py drum --revs 0.25        # quarter turn, slow
 python3 poc_motor_test.py drum --revs 1           # one full drum turn
-python3 poc_motor_test.py servo --cycles 1        # 60 deg closed -> 0 deg open -> closed (as built)
+python3 poc_motor_test.py servo --cycles 1        # 110 deg closed -> 0 deg open -> closed (as built)
 python3 poc_motor_test.py trays --duty 0.15 --secs 3
 python3 poc_motor_test.py sweep                   # 5 % to 20 % in 5 % steps, 3 s each (never above 20 %)
 ```
@@ -43,7 +43,7 @@ python3 poc_motor_test.py sweep                   # 5 % to 20 % in 5 % steps, 3 
 - **Drum buzzes but does not turn:** coil pairs are mixed. BJ swaps A1 and B1 (ohm test: about 1 to 2 ohms across a real pair).
 - **Drum turns the wrong way:** add `--reverse`. No rewiring.
 - **Drum stalls or skips:** lower `--rpm` (try 8). Python timing is rough; fine for the demo.
-- **Servo angles (as built):** 60 = shut, 0 = open. Higher angles push the doors past shut: never go above about 65 (135 snapped a part). Write down the angles where the doors are fully shut and fully open.
+- **Servo angles (as built, 2026-12-03):** 110 = shut, 0 = open. The script refuses anything above 115 (higher pushes the doors past shut). It stops the pulses after every move, which cures the hold jitter.
 - **Servo jitters while holding:** normal with software PWM; the script stops the pulses at the end.
 - **Trays:** V1 and V2 share one MOSFET, so they always get the same power. In `sweep`, note the lowest % where bricks move on **both** trays, and any % where a tray rattles hard (resonance). Send BJ that number.
 - **Pi reboots or the camera drops when the servo moves:** the servo is pulling from the wrong supply. Stop and tell BJ.
