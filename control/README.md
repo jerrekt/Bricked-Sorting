@@ -55,7 +55,7 @@ sudo systemctl start bricked-camera
 | Name | Default | What |
 |---|---|---|
 | DRUM_STEPS | 400 | drum move per feed (1600 = one motor turn). More pieces per feed = bigger |
-| DRUM_RPM / DRUM_REVERSE | 15 / 0 | from the motor test |
+| DRUM_RPM / DRUM_REVERSE | 15 / 1 | 1 = DIR high = counter-clockwise from the hopper, the right way (BJ test 2026-12-03) |
 | TRAY_DUTY | 0.20 | BJ test: 0.05/0.10 did nothing, 0.15/0.20 move; BJ picked 0.20; capped at TRAY_MAX |
 | TRAY_KICK | 0 s | each pulse starts at TRAY_MAX for this long (only useful if TRAY_DUTY is below TRAY_MAX) |
 | TRAY_MAX | 0.20 | hard cap: 0.5 shook far too hard (BJ 2026-12-03) |
