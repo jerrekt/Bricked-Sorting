@@ -2,9 +2,20 @@
 
 Runs the whole POC sort: drum -> trays -> doors camera -> `/identify` -> chute -> drop. Agreed with BJ 2026-12-02.
 
+## Stages (BJ 2026-12-03)
+1. **Trays + doors (now):** `--doors-only`. Shake 1 s at 20 %, stop, wait 0.3 s, scan the doors. Nothing there means shake again. A piece there means wait until it is still, then open, check empty, and shut. No drum, no `/identify`, no chute: put bricks on V1 by hand.
+2. **Add identify + chute:** run without `--doors-only`.
+3. **Add the drum:** add `--drum` (or `DRUM=1`). Without it the stepper pins are never touched.
+
+### What the loop needs from the camera
+- `SNAPSHOT_URL`: a URL that returns **one JPEG of the doors** each time it is fetched (default `http://127.0.0.1:8001/snapshot`, from `bricked-camera-stream`).
+- `TRAY_CROP`: the door area in that picture (x0,y0,x1,y1 as fractions), from `~/.bricked_camera.env`.
+- Empty doors at start: the first photo is the "empty" reference.
+- Nothing else may send pieces to `/identify` at the same time (stop the camera loop first).
+
 ## The loop
 1. **FEED:** the drum turns a small step (`DRUM_STEPS`, default 400 = 1/4 motor turn).
-2. **SHAKE:** trays V1 + V2 (one shared D4184) pulse 0.4 s on / 0.3 s off. In each off gap the camera checks the doors.
+2. **SHAKE:** trays V1 + V2 (one shared D4184) pulse 1 s on / 0.3 s off. In each off gap the camera checks the doors.
 3. **SETTLE:** piece seen -> trays off -> 2 still frames.
 4. **IDENTIFY:** one photo -> `/identify` -> bin code (`NO_LEGO` with something on the doors -> `2-8`).
 5. **ROUTE:** waits if that bin's switch says it is lifted out; then chute to the bin (Arduino `OK 1-3`, or a fixed wait when the laptop bridge drives it).
@@ -27,7 +38,7 @@ sudo systemctl stop bricked-camera
 set -a; . ~/.bricked_camera.env; set +a
 
 # 3. Your numbers from the motor test
-export TRAY_DUTY=0.5 DOOR_CLOSED=45 DOOR_OPEN=135 DRUM_RPM=15 DRUM_STEPS=400
+export TRAY_DUTY=0.20 DOOR_CLOSED=110 DOOR_OPEN=0 DRUM_RPM=15 DRUM_STEPS=400
 
 # 4. Dry run: no motors, put a piece on the doors by hand, check the log shows the bin
 python3 control/poc_machine.py --dry-run
@@ -45,11 +56,14 @@ Empty doors when you start: the first photo is the "empty" reference.
 |---|---|---|
 | DRUM_STEPS | 400 | drum move per feed (1600 = one motor turn). More pieces per feed = bigger |
 | DRUM_RPM / DRUM_REVERSE | 15 / 0 | from the motor test |
-| TRAY_DUTY | 0.5 | from the sweep: lowest value that moves bricks on both trays |
-| TRAY_ON / TRAY_OFF | 0.4 / 0.3 s | shake pulse; shorter ON = fewer double pieces |
+| TRAY_DUTY | 0.20 | BJ test: 0.05/0.10 did nothing, 0.15/0.20 move; BJ picked 0.20; capped at TRAY_MAX |
+| TRAY_KICK | 0 s | each pulse starts at TRAY_MAX for this long (only useful if TRAY_DUTY is below TRAY_MAX) |
+| TRAY_MAX | 0.20 | hard cap: 0.5 shook far too hard (BJ 2026-12-03) |
+| TRAY_ON / TRAY_OFF | 1.0 / 0.3 s | shake, then stop and let the trays go still before the scan photo |
 | EMPTY_TIMEOUT | 12 s | shaking with no piece = trays empty |
 | MAX_EMPTY_FEEDS | 3 | empty feeds in a row before PAUSE |
-| DOOR_CLOSED / DOOR_OPEN / DOOR_HOLD | 45 / 135 / 0.8 s | from the servo test |
+| DOOR_CLOSED / DOOR_OPEN / DOOR_HOLD | 110 / 0 / 0.8 s | as built: 110 shut, 0 open (servo detaches after each move) |
+| SERVO_MAX | 115 | closed + 5; the loop refuses door angles above this (higher drives the doors past shut) |
 | CHUTE_WAIT | 4 s | wait for the laptop-driven chute |
 | UNKNOWN_BIN | 2-8 | where non-LEGO / unknown goes |
 
