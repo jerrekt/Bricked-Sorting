@@ -41,6 +41,9 @@ import time
 import json
 import urllib.request
 
+import cv2
+import numpy as np
+
 DOORS_ONLY = "--doors-only" in sys.argv
 if DOORS_ONLY:
     os.environ.setdefault("IDENTIFY_URL", "http://unused.invalid")  # stage 1 never calls /identify
@@ -70,6 +73,12 @@ DOOR_CLOSED = env("DOOR_CLOSED", 110)           # as built (BJ 2026-12-03, horn 
 DOOR_OPEN = env("DOOR_OPEN", 0)                 # 0 = open
 SERVO_MAX = env("SERVO_MAX", 115)               # closed + 5; above this the linkage drives the doors past shut (an earlier horn position broke a part)
 DOOR_HOLD = env("DOOR_HOLD", 0.8)
+COLOR_DELTA = env("COLOR_DELTA", 30)            # colour step (0-255, any channel) between door and brick
+MIN_BLOB_PCT = env("MIN_BLOB_PCT", 0.5)         # blob this big (% of the door crop) = a piece
+CROP_MARGIN = env("CROP_MARGIN", 0.06)          # trim this share off each crop edge (camera shift)
+SETTLE_PX = env("SETTLE_PX", 4)                 # blob centre moves less than this between photos = still
+SAVE_DEBUG = env("SAVE_DEBUG", 1, int) == 1
+DEBUG_DIR = os.path.expanduser(os.environ.get("DEBUG_DIR", "~/poc_debug"))
 CHUTE_WAIT = env("CHUTE_WAIT", 4)                # s to wait when the laptop bridge drives the chute
 CHUTE_TIMEOUT = env("CHUTE_TIMEOUT", 10)
 UNKNOWN_BIN = os.environ.get("UNKNOWN_BIN", "2-8")
@@ -178,44 +187,90 @@ def bin_lifted(code):
 
 
 class Doors:
-    """Camera checks on the door area, built on camera_service's crop and change measure."""
+    """Finds a brick on the shut doors WITHOUT a remembered empty picture (BJ 2026-12-03: the camera
+    shifts when the trays vibrate, so a fixed reference drifts and gives false pieces).
+
+    Each photo on its own: crop the door area (minus a margin, so a shifted edge stays out), take the
+    door colour as the median of the crop (the doors fill most of it), mark pixels whose colour differs
+    from it by more than COLOR_DELTA on any channel (dark grey doors vs every LEGO colour, analysis
+    2026-11-28), erase thin lines (door seam, edges) and keep the biggest blob. A blob bigger than
+    MIN_BLOB_PCT of the crop is a piece. Only ever judged with the doors SHUT.
+    """
 
     def __init__(self):
-        self.ref = cam.gray_tray(cam.get_frame())
+        os.makedirs(DEBUG_DIR, exist_ok=True)
+
+    def measure(self, frame):
+        c = cam.crop_tray(frame)
+        h, w = c.shape[:2]
+        m = int(min(h, w) * CROP_MARGIN)
+        c = cv2.GaussianBlur(cv2.resize(c[m:h - m, m:w - m], (320, 240)), (5, 5), 0)
+        door = np.median(c.reshape(-1, 3), axis=0)
+        mask = (np.abs(c.astype(np.int16) - door).max(axis=2) > COLOR_DELTA).astype(np.uint8) * 255
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+        n, lbl, stats, cents = cv2.connectedComponentsWithStats(mask)
+        # a band across most of the crop is the edge of the window after a camera shift, not a brick
+        keep = [i for i in range(1, n) if stats[i, cv2.CC_STAT_WIDTH] < 0.8 * 320 and stats[i, cv2.CC_STAT_HEIGHT] < 0.8 * 240]
+        for i in range(1, n):
+            if i not in keep:
+                mask[lbl == i] = 0
+        if not keep:
+            return 0.0, None, c, mask
+        i = max(keep, key=lambda j: stats[j, cv2.CC_STAT_AREA])
+        return float(stats[i, cv2.CC_STAT_AREA]) / mask.size * 100.0, tuple(cents[i]), c, mask
 
     def look(self):
         frame = cam.get_frame()
-        g = cam.gray_tray(frame)
-        return frame, g, cam.changed_pct(g, self.ref)
+        return (frame,) + self.measure(frame)
+
+    def save(self, tag, crop, mask, pct):
+        if not SAVE_DEBUG:
+            return
+        side = np.hstack([crop, cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)])
+        path = os.path.join(DEBUG_DIR, f"{time.strftime('%H%M%S')}_{tag}_{pct:.2f}.jpg")
+        cv2.imwrite(path, side)
+        log.info("  saved %s (left: what the camera sees, right: what counts as a piece)", path)
 
     def occupied(self):
-        _, g, d = self.look()
-        if d < cam.EMPTY_PCT:  # follow slow lighting drift while empty
-            self.ref = self.ref * 0.98 + g * 0.02
-        return d > cam.OCCUPIED_PCT
+        _, pct, _, crop, mask = self.look()
+        if pct > MIN_BLOB_PCT:
+            log.info("SEEN: blob %.2f %% of the doors (piece above %.2f %%)", pct, MIN_BLOB_PCT)
+            self.save("seen", crop, mask, pct)
+            return True
+        return False
 
     def settle(self):
         stable, prev, end = 0, None, time.monotonic() + SETTLE_TIMEOUT
         while time.monotonic() < end:
-            frame, g, d = self.look()
-            if prev is not None and cam.changed_pct(g, prev) < cam.MOVING_PCT and d > cam.OCCUPIED_PCT:
+            frame, pct, cen, crop, mask = self.look()
+            if pct > MIN_BLOB_PCT and prev and np.hypot(cen[0] - prev[0], cen[1] - prev[1]) < SETTLE_PX:
                 stable += 1
                 if stable >= cam.STABLE_FRAMES:
                     return frame
             else:
                 stable = 0
-            prev = g
+            prev = cen if pct > MIN_BLOB_PCT else None
             time.sleep(0.25)
         return None
 
-    def empty(self, tries=6):
+    def empty(self, tries=4):
         for _ in range(tries):
-            _, g, d = self.look()
-            if d < cam.EMPTY_PCT:
-                self.ref = g
+            _, pct, _, crop, mask = self.look()
+            if pct < MIN_BLOB_PCT:
                 return True
             time.sleep(0.25)
+        log.warning("STILL THERE: blob %.2f %% after the drop", pct)
+        self.save("still", crop, mask, pct)
         return False
+
+    def check(self, n=10):
+        """--check-camera: doors shut, prints what the detector sees and saves pictures."""
+        for k in range(n):
+            _, pct, cen, crop, mask = self.look()
+            log.info("check %d: biggest blob %.2f %% (piece above %.2f %%)", k + 1, pct, MIN_BLOB_PCT)
+            if k in (0, n - 1):
+                self.save(f"check{k + 1}", crop, mask, pct)
+            time.sleep(0.5)
 
 
 def pause(hw, why):
@@ -225,18 +280,20 @@ def pause(hw, why):
 
 
 def drop(hw, doors):
-    hw.doors(True); time.sleep(DOOR_HOLD)
-    if not doors.empty():
-        hw.doors(False); hw.doors(True); time.sleep(DOOR_HOLD)
-        if not doors.empty():
-            pause(hw, "doors open but the piece is still there")
-    hw.doors(False)
+    """Open, shut, then check the SHUT doors are clear (open doors show the chute, not the doors)."""
+    for attempt in (1, 2):
+        hw.doors(True); time.sleep(DOOR_HOLD)
+        hw.doors(False); time.sleep(0.3)
+        if doors.empty():
+            return
+        log.info("DROP: piece still on the doors, try %d", attempt)
+    pause(hw, "piece still on the doors after 2 drops (see the 'still' picture)")
 
 
 def run(hw, chute):
     doors = Doors()
     empty_feeds = 0
-    hw.doors(False)
+    hw.doors(False); time.sleep(0.3)
     while True:
         hw.feed()
         seen_any = False
@@ -290,8 +347,12 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="no motors; camera and /identify only")
     ap.add_argument("--doors-only", action="store_true", help="stage 1: trays + doors only, no /identify, no chute")
     ap.add_argument("--drum", action="store_true", help="also run the drum (off until stage 3)")
+    ap.add_argument("--check-camera", action="store_true", help="no motors: print what the detector sees on the shut doors, save 2 pictures")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if a.check_camera:
+        Doors().check()
+        return
     hw = Hardware(a.dry_run, a.drum or os.environ.get("DRUM", "0") == "1")
     try:
         run(hw, Chute(a.chute))
