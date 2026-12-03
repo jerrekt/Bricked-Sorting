@@ -35,8 +35,8 @@ cd ~/bricked-poc
 python3 poc_motor_test.py drum --revs 0.25        # quarter turn, slow
 python3 poc_motor_test.py drum --revs 1           # one full drum turn
 python3 poc_motor_test.py servo --cycles 1        # 60 deg closed -> 0 deg open -> closed (as built)
-python3 poc_motor_test.py trays --duty 0.3 --secs 3
-python3 poc_motor_test.py sweep                   # 20 % to 100 % in 10 % steps, 3 s each
+python3 poc_motor_test.py trays --duty 0.15 --secs 3
+python3 poc_motor_test.py sweep                   # 5 % to 20 % in 5 % steps, 3 s each (never above 20 %)
 ```
 
 ## What to look for and what to change

@@ -14,7 +14,7 @@ Usage (one test at a time; Ctrl+C stops everything safely):
   python3 poc_motor_test.py drum   [--revs 1] [--rpm 15] [--reverse]
   python3 poc_motor_test.py servo  [--closed 60] [--open 0] [--cycles 3]
   python3 poc_motor_test.py trays  [--duty 0.15] [--secs 5]   (capped at 0.20)
-  python3 poc_motor_test.py sweep  [--start 0.2] [--stop 1.0] [--step 0.1] [--secs 3]
+  python3 poc_motor_test.py sweep  [--start 0.05] [--stop 0.20] [--step 0.05] [--secs 3]
   python3 poc_motor_test.py all
 
 Needs only gpiozero (already on Raspberry Pi OS).
