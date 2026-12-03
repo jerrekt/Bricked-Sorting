@@ -27,7 +27,7 @@ sudo systemctl stop bricked-camera
 set -a; . ~/.bricked_camera.env; set +a
 
 # 3. Your numbers from the motor test
-export TRAY_DUTY=0.5 DOOR_CLOSED=45 DOOR_OPEN=135 DRUM_RPM=15 DRUM_STEPS=400
+export TRAY_DUTY=0.5 DOOR_CLOSED=60 DOOR_OPEN=0 DRUM_RPM=15 DRUM_STEPS=400
 
 # 4. Dry run: no motors, put a piece on the doors by hand, check the log shows the bin
 python3 control/poc_machine.py --dry-run
@@ -49,7 +49,8 @@ Empty doors when you start: the first photo is the "empty" reference.
 | TRAY_ON / TRAY_OFF | 0.4 / 0.3 s | shake pulse; shorter ON = fewer double pieces |
 | EMPTY_TIMEOUT | 12 s | shaking with no piece = trays empty |
 | MAX_EMPTY_FEEDS | 3 | empty feeds in a row before PAUSE |
-| DOOR_CLOSED / DOOR_OPEN / DOOR_HOLD | 45 / 135 / 0.8 s | from the servo test |
+| DOOR_CLOSED / DOOR_OPEN / DOOR_HOLD | 60 / 0 / 0.8 s | as built: 60 shut, 0 open |
+| SERVO_MAX | 65 | the loop refuses door angles above this (higher drives the doors past shut; 135 broke a part) |
 | CHUTE_WAIT | 4 s | wait for the laptop-driven chute |
 | UNKNOWN_BIN | 2-8 | where non-LEGO / unknown goes |
 

@@ -54,8 +54,9 @@ TRAY_OFF = env("TRAY_OFF", 0.3)
 EMPTY_TIMEOUT = env("EMPTY_TIMEOUT", 12)         # s of shaking with no piece = trays empty
 MAX_EMPTY_FEEDS = env("MAX_EMPTY_FEEDS", 3, int)
 SETTLE_TIMEOUT = env("SETTLE_TIMEOUT", 5)
-DOOR_CLOSED = env("DOOR_CLOSED", 45)
-DOOR_OPEN = env("DOOR_OPEN", 135)
+DOOR_CLOSED = env("DOOR_CLOSED", 60)            # as built (BJ 2026-12-02): 60 = shut
+DOOR_OPEN = env("DOOR_OPEN", 0)                 # 0 = open
+SERVO_MAX = env("SERVO_MAX", 65)                # above this the linkage drives the doors past shut (135 broke a part)
 DOOR_HOLD = env("DOOR_HOLD", 0.8)
 CHUTE_WAIT = env("CHUTE_WAIT", 4)                # s to wait when the laptop bridge drives the chute
 CHUTE_TIMEOUT = env("CHUTE_TIMEOUT", 10)
@@ -66,9 +67,15 @@ PAUSE_RETRY = env("PAUSE_RETRY", 60)
 log = logging.getLogger("machine")
 
 
+def safe_angle(a):
+    return max(0.0, min(SERVO_MAX, a))
+
+
 class Hardware:
     def __init__(self, dry_run):
         self.dry = dry_run
+        if max(DOOR_CLOSED, DOOR_OPEN) > SERVO_MAX:
+            raise SystemExit(f"DOOR_CLOSED/DOOR_OPEN above SERVO_MAX ({SERVO_MAX}): that drives the doors past shut")
         if dry_run:
             return
         from gpiozero import AngularServo, DigitalOutputDevice, PWMOutputDevice
@@ -98,7 +105,7 @@ class Hardware:
         log.info("DOORS %s", "OPEN" if open_ else "CLOSE")
         if self.dry:
             return
-        self.servo.angle = DOOR_OPEN if open_ else DOOR_CLOSED
+        self.servo.angle = safe_angle(DOOR_OPEN if open_ else DOOR_CLOSED)
         time.sleep(0.6)
         self.servo.detach()  # stop pulses: no buzz; the linkage holds the doors
 
@@ -106,7 +113,7 @@ class Hardware:
         if self.dry:
             return
         self.trays.value = 0
-        self.servo.angle = DOOR_CLOSED; time.sleep(0.6); self.servo.detach()
+        self.servo.angle = safe_angle(DOOR_CLOSED); time.sleep(0.6); self.servo.detach()
         self.en.off()
 
 
