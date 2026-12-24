@@ -28,12 +28,25 @@ Page buttons use the team password, need `BRICKED_SIM_CONTROL=1` and `BRICKED_MA
 1. **FEED:** the drum turns a small step (`DRUM_STEPS`, default 400 = 1/4 motor turn).
 2. **SHAKE:** trays V1 + V2 (one shared D4184) pulse 1 s on / 0.3 s off. In each off gap the camera checks the doors.
 3. **SETTLE:** piece seen -> trays off -> 2 still frames.
-4. **IDENTIFY:** one photo -> `/identify` -> bin code (`NO_LEGO` with something on the doors -> `2-8`).
+4. **IDENTIFY + DECIDE:** one photo -> `/identify` -> part and colour, each with a score. `identify/sort_rules.py` turns that into a bin code like `1-3`, using the same table as the website (`web/data/bins.json`). The server's own `bin` name is not used, so an old server answer like `BRICK_RED` can no longer reach the chute.
+   **Unsure pieces go to the reject bin** (`2-8`): part score under 50 %, colour score under 40 %, no colour, or no match. Pour the reject bin back in and run again with `--pass 2`. A wrong bin can't be fixed later, a reject can.
 5. **ROUTE:** waits if that bin's switch says it is lifted out; then chute to the bin (Arduino `OK 1-3`, or a fixed wait when the laptop bridge drives it).
 6. **DROP:** doors open, doors shut, then check the shut doors are clear (one more try, then PAUSE) -> back to SHAKE.
 7. **Trays empty:** `EMPTY_TIMEOUT` (12 s) of shaking with no piece -> FEED again. 3 feeds in a row with nothing -> PAUSE.
 
 **PAUSE** stops the trays, shuts the doors, releases the drum, logs the reason and tries again after `PAUSE_RETRY` (5 s). Ctrl+C stops for good. (The Live page has no status endpoint yet, so the reason shows in this log only.)
+
+## Run log (for the accuracy test)
+Every start makes one file, `~/poc_runs/run-<start time>.csv`, with **one row per piece, written after the drop**:
+`run_id, pass, piece, time, name, part_id, part_score, color, color_score, bin, reject, reject_reason, chute_ok, doors_clear, seconds, server_photo`.
+- `reject_reason`: `low_part_score`, `low_color_score`, `no_color` or `no_match`. Each reject's photo is saved next to the CSV.
+- `chute_ok` / `doors_clear` = 0 means the piece did not really get sorted (chute error, or still on the doors).
+- `--pass 2` marks a run that re-feeds the reject bin, so second tries are not counted as new pieces.
+- When the loop stops it prints the totals: pieces, rejects and the reasons.
+- The cutoffs (50 % / 40 %) are starting values. After a labelled run, raise them if wrong-bin pieces still show up, lower them if too many good pieces are rejected. Change them in `web/data/bins.json` (everyone) or with `MIN_CONF` / `MIN_COLOR_CONF` (one run).
+- With the default bins, `2-8` is also where "other shape, colour without its own bin" (tan, brown, clear) goes, so those come back to `2-8` on a re-feed. They show `reject` = 0 in the log.
+
+Tests (no Pi needed): `python3 -m pytest identify/tests control/tests`.
 
 ## Run it (Ethan, on the Pi)
 Motor test first (`docs/electrical/poc_motor_test.py`) so the numbers below are real.
@@ -80,7 +93,10 @@ sudo systemctl start bricked-camera
 | SETTLE_PX | 4 | blob centre moves less than this between photos = piece is still |
 | SAVE_DEBUG / DEBUG_DIR | 1 / ~/poc_debug | save a picture on every "seen" and "still there" |
 | CHUTE_WAIT | 4 s | wait for the laptop-driven chute |
-| UNKNOWN_BIN | 2-8 | where non-LEGO / unknown goes |
+| REJECT_BIN | 2-8 (from bins.json `rules.rejectBin`) | where unsure pieces go, to be fed through again (old name `UNKNOWN_BIN` still works) |
+| MIN_CONF | 50 (bins.json `rules.minPartConfidence`) | part score in % below this = reject |
+| MIN_COLOR_CONF | 40 (bins.json `rules.minColorConfidence`) | colour score in % below this = reject |
+| RUN_LOG_DIR | ~/poc_runs | run logs and reject photos |
 
 ## Later
 - Second MOSFET for V1 (pin 37 / GPIO26): V1 tops V2 up in short bursts and stops when a piece hits the doors.

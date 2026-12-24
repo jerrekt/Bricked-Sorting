@@ -25,6 +25,20 @@ Sensor check (2026-11-03): Light Aqua and Lavender moved to White, Bright Light 
 Why these groups: they are the biggest color groups in one 10696 box (BrickLink inventory, 484 pieces).
 Per box: floor 2 gets 335 pieces, floor 1 gets 149.
 
+## One rule set (2026-12-24)
+`identify/sort_rules.py` reads `bins.json` and is the only place that turns a part name + colour name into a bin code. The Pi loop (`control/poc_machine.py`) and the CT 150 server (after `deploy/sort-rules-ct150.sh`) both use it, so the old server table (brown bin in slot 5, pink and purple in slot 8) is gone: slot 5 is Pink / Purple and tan, brown and clear go to slot 8, as in the table above. Colour names not listed in `colorMap` fall back to keywords in `sort_rules.py`.
+
+## Rejects (2026-12-24)
+A piece the camera is unsure about goes to the reject bin (`rules.rejectBin`, `2-8`) and is fed through again, because a piece in a wrong bin can't be found later:
+| Reason | When |
+|---|---|
+| `low_part_score` | part score under `rules.minPartConfidence` (50 %) |
+| `low_color_score` | colour score under `rules.minColorConfidence` (40 %) |
+| `no_color` | no colour came back |
+| `no_match` | something is on the doors but no part was matched |
+
+Tan, brown and clear are known colours, not rejects: slot 8 of their floor. The cutoffs are starting values until a labelled test run.
+
 ## Messages (planned, not built)
 Identify -> Indicate, one per piece:
 ```json
