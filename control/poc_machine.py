@@ -16,6 +16,12 @@ Agreed with BJ 2026-12-02. Trays V1 + V2 share one D4184, so they always run tog
   Trays count as EMPTY when SHAKE runs EMPTY_TIMEOUT s with no piece -> FEED again.
   MAX_EMPTY_FEEDS feeds in a row with no piece -> hopper empty -> PAUSE.
 
+One-press sort (--sort, or the Sort button on the Live page through poc_manual.py --web):
+  the same loop, but it ENDS. DONE_EMPTY_FEEDS feeds in a row that bring no piece = hopper, drum and
+  trays are empty -> everything off, doors shut, summary. A fault it cannot fix alone (piece stuck on
+  the doors, camera gone, chute silent, bin lifted out too long) stops the run with the reason instead
+  of retrying forever. /identify down: 2 more tries, then the piece goes to the reject bin.
+
 Built in stages (BJ 2026-12-03): trays + doors first, drum later.
   Stage 1 (now):  python3 control/poc_machine.py --doors-only
      shake 1 s at 20 % -> stop -> scan the doors -> nothing? shake again -> piece? settle -> open, check, shut.
@@ -42,8 +48,11 @@ Settings below can be overridden with environment variables of the same name.
 import argparse
 import csv
 import logging
+import math
 import os
+import signal
 import sys
+import threading
 import time
 import json
 import urllib.request
@@ -95,8 +104,59 @@ MIN_COLOR_CONF = env("MIN_COLOR_CONF", sort_rules.MIN_COLOR_CONF)  # colour scor
 RUN_LOG_DIR = os.path.expanduser(os.environ.get("RUN_LOG_DIR", "~/poc_runs"))
 LIVE_STATE = os.environ.get("LIVE_STATE_URL", "https://bricked-api.adsuaracloud.com/live/state")
 PAUSE_RETRY = env("PAUSE_RETRY", 5)                # s before trying again after a PAUSE (BJ: 60 s too long)
+# One-press sort (run until done). Drum transit is about 40 s per piece, so 3 empty feeds (about 40 s)
+# can trip before the first piece arrives: 8 feeds = 2 motor turns and about 105 s of shaking.
+DONE_EMPTY_FEEDS = env("DONE_EMPTY_FEEDS", 8, int)
+CAMERA_TRIES = env("CAMERA_TRIES", 5, int)         # photo fails this often in a row -> stop the run
+IDENTIFY_TRIES = env("IDENTIFY_TRIES", 3, int)     # /identify tries per piece, then the piece is a reject
+IDENTIFY_FAILS_MAX = env("IDENTIFY_FAILS_MAX", 3, int)  # pieces in a row lost to /identify errors -> stop
+SETTLE_FAILS_MAX = env("SETTLE_FAILS_MAX", 5, int)  # something on the doors never goes still -> stop
+DROP_TRIES = env("DROP_TRIES", 3, int)             # open/shut cycles per piece
+BIN_WAIT_MAX = env("BIN_WAIT_MAX", 120)            # s to wait for a lifted bin before stopping
 
 log = logging.getLogger("machine")
+
+
+class Stop(Exception):
+    """Someone pressed Stop (or the service is shutting down)."""
+
+
+class NeedsUser(Exception):
+    """The run cannot go on by itself; the text says what to fix."""
+
+
+class Ctl:
+    """Stop flag + status for one run. report() is called at every state change; a listener
+    (poc_manual.py --web) sends it to the Live page. Plain runs only log."""
+
+    def __init__(self, unattended=False, on_status=None):
+        self.stop = threading.Event()
+        self.unattended = unattended   # True: end when empty, stop on faults instead of retrying forever
+        self.on_status = on_status
+        self.status = {"state": "idle", "text": ""}
+
+    def check(self):
+        if self.stop.is_set():
+            raise Stop()
+
+    def nap(self, secs):
+        """sleep that Stop can interrupt (at most 0.1 s late)."""
+        for _ in range(int(math.ceil(max(0.0, secs) / 0.1))):
+            self.check()
+            time.sleep(min(0.1, secs))
+        self.check()
+
+    def report(self, state=None, text=None, **more):
+        if state is not None:
+            self.status["state"] = state
+        if text is not None:
+            self.status["text"] = text
+        self.status.update(more)
+        if self.on_status:
+            try:
+                self.on_status(dict(self.status))
+            except Exception as error:  # status is nice to have; it must never stop the machine
+                log.debug("status not sent (%s)", error)
 
 
 def safe_angle(a):
@@ -117,10 +177,12 @@ class Hardware:
             self.step = DigitalOutputDevice(17, initial_value=False)
             self.dir = DigitalOutputDevice(27, initial_value=DRUM_REVERSE)
         self.trays = PWMOutputDevice(13, frequency=200, initial_value=0)
-        self.servo = AngularServo(18, min_angle=0, max_angle=180,
+        # initial_angle=None: no pulse until doors() is called. The default (0) is OPEN as built,
+        # which dropped whatever lay on the doors at every start.
+        self.servo = AngularServo(18, min_angle=0, max_angle=180, initial_angle=None,
                                   min_pulse_width=0.0005, max_pulse_width=0.0025)
 
-    def feed(self):
+    def feed(self, ctl=None):
         if not self.drum:
             return
         log.info("FEED: drum %d steps", DRUM_STEPS)
@@ -128,10 +190,14 @@ class Hardware:
             return
         half = 60.0 / (DRUM_RPM * 1600) / 2
         self.en.on(); time.sleep(0.05)
-        for _ in range(DRUM_STEPS):
-            self.step.on(); time.sleep(half)
-            self.step.off(); time.sleep(half)
-        self.en.off()  # release so the drum is not held hot between feeds
+        try:
+            for i in range(DRUM_STEPS):
+                if ctl and i % 50 == 0:
+                    ctl.check()
+                self.step.on(); time.sleep(half)
+                self.step.off(); time.sleep(half)
+        finally:
+            self.en.off()  # release so the drum is not held hot between feeds
 
     def trays_on(self, on):
         if self.dry:
@@ -149,12 +215,19 @@ class Hardware:
         self.servo.detach()  # stop pulses: no buzz; the linkage holds the doors
 
     def safe(self):
+        """Trays off first, drum released, doors shut. One part failing must not skip the others."""
         if self.dry:
             return
-        self.trays.value = 0
+        for step in (lambda: setattr(self.trays, "value", 0),
+                     lambda: self.en.off() if self.drum else None,
+                     self._shut):
+            try:
+                step()
+            except Exception as error:
+                log.error("safe(): %s", error)
+
+    def _shut(self):
         self.servo.angle = safe_angle(DOOR_CLOSED); time.sleep(0.6); self.servo.detach()
-        if self.drum:
-            self.en.off()
 
 
 class Chute:
@@ -166,15 +239,30 @@ class Chute:
             time.sleep(2)  # Arduino resets when the port opens
             self.cmd("HOME")
 
-    def cmd(self, code):
+    @property
+    def wired(self):
+        return self.s is not None
+
+    def cmd(self, code, ctl=None):
         if not self.s:
             log.info("ROUTE: %s (laptop bridge moves the chute), waiting %.0f s", code, CHUTE_WAIT)
-            time.sleep(CHUTE_WAIT)
+            ctl.nap(CHUTE_WAIT) if ctl else time.sleep(CHUTE_WAIT)
             return True
+        try:
+            return self._ask(code, ctl)
+        except Stop:
+            raise
+        except Exception as error:  # USB unplugged and the like: a failed move, not a crash
+            log.warning("ROUTE: chute serial error (%s)", error)
+            return False
+
+    def _ask(self, code, ctl):
         self.s.reset_input_buffer()
         self.s.write((code + "\n").encode())
         end = time.monotonic() + CHUTE_TIMEOUT
         while time.monotonic() < end:
+            if ctl:
+                ctl.check()
             line = self.s.readline().decode(errors="ignore").strip()
             if line.startswith("OK"):
                 log.info("ROUTE: chute says %s", line)
@@ -208,7 +296,8 @@ class Doors:
     MIN_BLOB_PCT of the crop is a piece. Only ever judged with the doors SHUT.
     """
 
-    def __init__(self):
+    def __init__(self, ctl=None):
+        self.ctl = ctl
         os.makedirs(DEBUG_DIR, exist_ok=True)
 
     def measure(self, frame):
@@ -253,8 +342,22 @@ class Doors:
         return "red"
 
     def look(self):
-        frame = cam.get_frame()
-        return (frame,) + self.measure(frame)
+        """One photo + what the detector sees. A camera hiccup is retried; CAMERA_TRIES failures in a
+        row raise NeedsUser (before, one timeout killed the whole run)."""
+        for attempt in range(1, CAMERA_TRIES + 1):
+            try:
+                frame = cam.get_frame()
+                return (frame,) + self.measure(frame)
+            except (Stop, KeyboardInterrupt):
+                raise
+            except Exception as error:
+                log.warning("CAMERA: no picture (%s), try %d of %d", error, attempt, CAMERA_TRIES)
+                last = error
+                if self.ctl:
+                    self.ctl.check()
+                time.sleep(1.0 if attempt < CAMERA_TRIES else 0)
+        raise NeedsUser(f"the camera gave no picture {CAMERA_TRIES} times in a row ({last}). "
+                        "Is bricked-camera-stream running?")
 
     def save(self, tag, crop, mask, pct):
         if not SAVE_DEBUG:
@@ -327,6 +430,9 @@ class RunLog:
         self.path = os.path.join(self.folder, f"run-{self.run_id}.csv")
         self.pieces = 0
         self.reasons = {}
+        self.bins = {}
+        self.started = time.time()
+        self.last = ""
         with open(self.path, "w", newline="") as f:
             csv.writer(f).writerow(self.FIELDS)
         log.info("RUN %s (pass %d): one row per piece in %s", self.run_id, pass_no, self.path)
@@ -334,17 +440,34 @@ class RunLog:
     def add(self, result, decision, chute_ok, doors_clear, seconds, photo=None):
         self.pieces += 1
         reason = decision["reject_reason"]
+        self.bins[decision["code"]] = self.bins.get(decision["code"], 0) + 1
+        self.last = (f"{result.get('name') or '?'}, {result.get('color') or '?'} -> "
+                     + (f"reject bin {decision['code']} ({reason})" if decision["reject"] else f"bin {decision['code']}"))
         if decision["reject"]:
             self.reasons[reason] = self.reasons.get(reason, 0) + 1
             if photo is not None:
-                cv2.imwrite(os.path.join(self.folder, f"run-{self.run_id}_{self.pieces:04d}_{reason}.jpg"), photo)
+                try:
+                    cv2.imwrite(os.path.join(self.folder, f"run-{self.run_id}_{self.pieces:04d}_{reason}.jpg"), photo)
+                except Exception as error:
+                    log.warning("RUN LOG: reject photo not saved (%s)", error)
         row = [self.run_id, self.pass_no, self.pieces, time.strftime("%Y-%m-%d %H:%M:%S"),
                result.get("name", ""), result.get("part_id", ""), result.get("confidence", ""),
                result.get("color", ""), result.get("color_confidence", ""), decision["code"],
                int(decision["reject"]), reason, int(bool(chute_ok)), int(bool(doors_clear)),
                f"{seconds:.1f}", result.get("image_filename") or ""]
-        with open(self.path, "a", newline="") as f:
-            csv.writer(f).writerow(row)
+        try:
+            with open(self.path, "a", newline="") as f:
+                csv.writer(f).writerow(row)
+        except OSError as error:  # a full SD card must not stop the sorting
+            log.error("RUN LOG: row not written (%s)", error)
+
+    def stats(self):
+        """Numbers for the Live page status line."""
+        minutes = max(time.time() - self.started, 1.0) / 60.0
+        return {"run_id": self.run_id, "pass_no": self.pass_no, "pieces": self.pieces,
+                "rejects": sum(self.reasons.values()), "reasons": dict(self.reasons), "bins": dict(self.bins),
+                "last": self.last, "started": round(self.started, 1),
+                "per_min": round(self.pieces / minutes, 1) if self.pieces else 0.0}
 
     def summary(self):
         rejects = sum(self.reasons.values())
@@ -360,83 +483,216 @@ def decide(result):
     return sort_rules.decide(result, MIN_CONF, MIN_COLOR_CONF, REJECT_BIN)
 
 
-def pause(hw, why):
+def pause(hw, why, ctl=None):
+    """Make safe, then: a one-press run stops with the reason (NeedsUser); a hand-started run waits
+    PAUSE_RETRY s and tries again, as before."""
     hw.safe()
+    if ctl and ctl.unattended:
+        raise NeedsUser(why)
     log.error("PAUSE: %s. Fix it; trying again in %.0f s (Ctrl+C to stop).", why, PAUSE_RETRY)
-    time.sleep(PAUSE_RETRY)
+    if ctl:
+        ctl.report("paused", why)
+        ctl.nap(PAUSE_RETRY)
+    else:
+        time.sleep(PAUSE_RETRY)
 
 
-def drop(hw, doors):
+def drop(hw, doors, ctl=None):
     """Open, shut, then check the SHUT doors are clear (open doors show the chute, not the doors).
-    True = the piece left the doors."""
-    for attempt in (1, 2):
-        hw.doors(True); time.sleep(DOOR_HOLD)
-        hw.doors(False); time.sleep(0.3)
+    True = the piece left the doors. The last try holds the doors open twice as long."""
+    ctl = ctl or Ctl()
+    for attempt in range(1, DROP_TRIES + 1):
+        hw.doors(True); ctl.nap(DOOR_HOLD * (2 if attempt == DROP_TRIES else 1))
+        hw.doors(False); ctl.nap(0.3)
         if doors.empty():
             return True
-        log.info("DROP: piece still on the doors, try %d", attempt)
-    pause(hw, "piece still on the doors after 2 drops (see the 'still' picture)")
+        log.info("DROP: piece still on the doors, try %d of %d", attempt, DROP_TRIES)
     return False
 
 
-def run(hw, chute, runlog=None):
-    doors = Doors()
-    empty_feeds = 0
-    hw.doors(False); time.sleep(0.3)
+def identify_piece(photo, t0, ctl):
+    """/identify with retries on the SAME photo. None = the server did not answer."""
+    for attempt in range(1, IDENTIFY_TRIES + 1):
+        try:
+            return cam.identify(photo, t0)
+        except Stop:
+            raise
+        except Exception as error:
+            log.warning("IDENTIFY: failed (%s), try %d of %d", error, attempt, IDENTIFY_TRIES)
+            if attempt < IDENTIFY_TRIES:
+                ctl.nap(2)
+    return None
+
+
+def preflight():
+    """Checks before any motor moves (one-press sort). Returns what is wrong as text, or None."""
+    url = getattr(cam, "IDENTIFY_URL", "")
+    if not url or "unused.invalid" in url:
+        return "IDENTIFY_URL is not set on the Pi (~/.bricked_camera.env)"
+    try:
+        first = cam.get_frame()
+        frozen = True
+        for _ in range(3):  # a live camera never gives the same picture twice (sensor noise)
+            time.sleep(0.5)
+            if not np.array_equal(first, cam.get_frame()):
+                frozen = False
+                break
+    except Exception as error:
+        return f"no picture from the camera ({error}). Is bricked-camera-stream running?"
+    if frozen:
+        return "the camera picture is frozen (same photo 4 times). Restart bricked-camera-stream."
+    try:
+        cam.requests.get(url, timeout=6)  # any HTTP answer will do (405 = it only takes POST)
+    except Exception as error:
+        return f"the identify server does not answer ({error})"
+    return None
+
+
+def run(hw, chute, runlog=None, ctl=None):
+    """The loop. Hand-started: runs until Ctrl+C. One-press (ctl.unattended): returns "done" when
+    DONE_EMPTY_FEEDS feeds in a row brought no piece, raises NeedsUser when it cannot go on alone,
+    raises Stop when Stop was pressed. The caller makes the machine safe."""
+    ctl = ctl or Ctl()
+    doors = Doors(ctl)
+    empty_feeds = settle_fails = identify_fails = 0
+    limit = DONE_EMPTY_FEEDS if ctl.unattended else MAX_EMPTY_FEEDS
+
+    def status(state, text=""):
+        ctl.report(state, text, **(runlog.stats() if runlog else {}))
+
+    hw.doors(False); ctl.nap(0.3)
     while True:
-        hw.feed()
-        seen_any = False
+        status("sorting", "feeding from the drum" if hw.drum else "shaking the trays")
+        hw.feed(ctl)
+        dropped_any = False
         quiet_since = time.monotonic()
         while time.monotonic() - quiet_since < EMPTY_TIMEOUT:
-            hw.trays_on(True); time.sleep(max(0.0, TRAY_ON - TRAY_KICK))
-            hw.trays_on(False); time.sleep(TRAY_OFF)
+            status("sorting", "shaking the trays, watching the doors" if not empty_feeds else
+                   f"no piece for a while (empty feed {empty_feeds} of {limit})")
+            hw.trays_on(True)
+            try:
+                ctl.nap(max(0.0, TRAY_ON - TRAY_KICK))
+            finally:
+                hw.trays_on(False)
+            ctl.nap(TRAY_OFF)
             if not doors.occupied():
                 continue
-            seen_any = True
             frame = doors.settle()
             if frame is None:
-                log.info("SETTLE: piece kept moving; shaking on")
+                settle_fails += 1
+                quiet_since = time.monotonic()  # something is on the doors: do not feed more on top of it
+                log.info("SETTLE: piece kept moving (%d of %d); shaking on", settle_fails, SETTLE_FAILS_MAX)
+                if settle_fails >= SETTLE_FAILS_MAX:
+                    settle_fails = 0
+                    pause(hw, "something on the doors never goes still (a wedged piece, dust, or the light changed). "
+                              "Look at the newest 'seen' picture in ~/poc_debug", ctl)
                 continue
+            settle_fails = 0
             t0 = time.monotonic()
             if DOORS_ONLY:
                 name = doors.colour(frame)
                 log.info("PIECE: %s piece settled on the doors (stage 1: colour only, no /identify, no chute)", name)
-                drop(hw, doors)
-                log.info("DONE: %s piece dropped in %.1f s", name, time.monotonic() - t0)
+                if drop(hw, doors, ctl):
+                    dropped_any = True
+                    log.info("DONE: %s piece dropped in %.1f s", name, time.monotonic() - t0)
+                else:
+                    pause(hw, f"piece still on the doors after {DROP_TRIES} drops (see the 'still' picture)", ctl)
                 quiet_since = time.monotonic()
                 continue
             photo = cam.crop_tray(frame)
-            try:
-                result = cam.identify(photo, t0)
-            except Exception as error:
-                pause(hw, f"/identify failed ({error})")
-                continue
-            decision = decide(result)  # something is on the doors, so it always gets a bin
+            status("sorting", "piece on the doors: identifying")
+            result = identify_piece(photo, t0, ctl)
+            if result is None:
+                identify_fails += 1
+                if not ctl.unattended or identify_fails >= IDENTIFY_FAILS_MAX:
+                    identify_fails = 0
+                    quiet_since = time.monotonic()
+                    pause(hw, "the identify server is not answering; the piece is still on the doors", ctl)
+                    continue
+                # one-press: keep going, this piece goes to the reject bin to be fed through again
+                result = {"name": "", "color": "", "bin": ""}
+                decision = dict(decide(result), code=REJECT_BIN, reject=True, reject_reason="identify_error")
+            else:
+                identify_fails = 0
+                decision = decide(result)  # something is on the doors, so it always gets a bin
             code = decision["code"]
             if decision["reject"]:
                 log.info("REJECT (%s): %s %s%%, colour %s %s%% -> reject bin %s, feed it through again",
                          decision["reject_reason"], result.get("name", "?"), result.get("confidence", "?"),
                          result.get("color", "?"), result.get("color_confidence", "?"), code)
+            waited = 0.0
             while bin_lifted(code):
-                log.info("ROUTE: bin %s is lifted out; waiting", code); time.sleep(3)
-            if not chute.cmd(code):
+                log.info("ROUTE: bin %s is lifted out; waiting", code)
+                status("waiting", f"bin {code} is lifted out: put it back")
+                ctl.nap(3); waited += 3
+                if waited >= BIN_WAIT_MAX:
+                    waited = 0.0
+                    pause(hw, f"bin {code} has been out for {BIN_WAIT_MAX:.0f} s (or its switch wire is off)", ctl)
+            if not (chute.cmd(code, ctl) or chute.cmd(code, ctl)):  # one retry
                 if runlog:
                     runlog.add(result, decision, False, False, time.monotonic() - t0, photo)
-                pause(hw, f"chute did not reach {code}")
+                quiet_since = time.monotonic()
+                pause(hw, f"chute did not reach {code}; the piece is still on the doors", ctl)
                 continue
-            clear = drop(hw, doors)
+            clear = drop(hw, doors, ctl)
             if runlog:
                 runlog.add(result, decision, True, clear, time.monotonic() - t0, photo)
-            log.info("DONE: %s -> %s in %.1f s", result.get("name", "?"), code, time.monotonic() - t0)
             quiet_since = time.monotonic()
+            if not clear:
+                pause(hw, f"piece still on the doors after {DROP_TRIES} drops (see the 'still' picture)", ctl)
+                continue
+            dropped_any = True
+            log.info("DONE: %s -> %s in %.1f s", result.get("name", "?"), code, time.monotonic() - t0)
         log.info("TRAYS EMPTY: no piece for %.0f s", EMPTY_TIMEOUT)
-        if not hw.drum:
+        if not hw.drum and not ctl.unattended:
             log.info("no drum: put more bricks on V1; shaking on")
             continue
-        empty_feeds = 0 if seen_any else empty_feeds + 1
-        if empty_feeds >= MAX_EMPTY_FEEDS:
-            pause(hw, f"{empty_feeds} feeds in a row brought nothing (hopper empty or drum jammed?)")
+        empty_feeds = 0 if dropped_any else empty_feeds + 1
+        if empty_feeds >= limit:
+            if ctl.unattended:
+                log.info("FINISHED: %d feeds in a row brought nothing (hopper empty, or the drum is jammed)", empty_feeds)
+                return "done"
+            pause(hw, f"{empty_feeds} feeds in a row brought nothing (hopper empty or drum jammed?)", ctl)
             empty_feeds = 0
+
+
+def sort_until_done(hw, chute, runlog, ctl):
+    """One whole one-press run: checks, loop, and ALWAYS trays off / doors shut at the end.
+    Returns (state, text): done, stopped, paused (needs a person) or error."""
+    ctl.unattended = True
+    try:
+        ctl.report("checking", "checking the camera and the identify server")
+        problem = preflight()
+        if problem:
+            raise NeedsUser(problem)
+        run(hw, chute, runlog, ctl)
+        out = ("done", "Finished: nothing more is coming out of the hopper (if bricks are still in it, the drum is jammed).")
+    except Stop:
+        out = ("stopped", "Stopped by the Stop button.")
+    except NeedsUser as need:
+        out = ("paused", f"Stopped, needs you: {need}. Fix it, then press Sort again.")
+    except Exception as error:  # a bug or a dead USB port: say so on the page instead of dying silently
+        log.exception("sort crashed")
+        out = ("error", f"Stopped on an error: {error}")
+    finally:
+        hw.safe()
+    log.info("SORT %s: %s", out[0].upper(), out[1])
+    if runlog:
+        log.info(runlog.summary())
+    ctl.report(out[0], out[1], **(runlog.stats() if runlog else {}))
+    return out
+
+
+def stop_on_signals():
+    """systemctl stop and a dropped SSH session send SIGTERM / SIGHUP: treat them like Ctrl+C,
+    so the finally blocks run (trays off, doors shut)."""
+    def handler(signum, frame):
+        raise KeyboardInterrupt
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        try:
+            signal.signal(sig, handler)
+        except (ValueError, OSError):
+            pass
 
 
 def main():
@@ -445,26 +701,35 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="no motors; camera and /identify only")
     ap.add_argument("--doors-only", action="store_true", help="stage 1: trays + doors only, no /identify, no chute")
     ap.add_argument("--drum", action="store_true", help="also run the drum (off until stage 3)")
+    ap.add_argument("--sort", action="store_true",
+                    help="one-press sort: drum on, run until the hopper is empty, then stop (same as the Live page Sort button)")
     ap.add_argument("--check-camera", action="store_true", help="no motors: print what the detector sees on the shut doors, save 2 pictures")
     ap.add_argument("--pass", dest="pass_no", type=int, default=1,
                     help="2 (or more) when the reject bin is being fed through again; written in the run log")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    stop_on_signals()
     if a.check_camera:
         Doors().check()
         return
-    hw = Hardware(a.dry_run, a.drum or os.environ.get("DRUM", "0") == "1")
+    hw = Hardware(a.dry_run, a.drum or a.sort or os.environ.get("DRUM", "0") == "1")
     runlog = None if a.doors_only else RunLog(a.pass_no)
     if runlog:
         log.info("REJECT RULE: part score under %.0f %% or colour score under %.0f %% -> bin %s",
                  MIN_CONF, MIN_COLOR_CONF, REJECT_BIN)
+    ctl = Ctl()
     try:
-        run(hw, Chute(a.chute), runlog)
+        if a.sort:
+            sort_until_done(hw, Chute(a.chute), runlog, ctl)
+            return
+        run(hw, Chute(a.chute), runlog, ctl)
     except KeyboardInterrupt:
         log.info("stopped")
+    except NeedsUser as need:
+        log.error("STOPPED: %s", need)
     finally:
         hw.safe()
-        if runlog:
+        if runlog and not a.sort:
             log.info(runlog.summary())
 
 

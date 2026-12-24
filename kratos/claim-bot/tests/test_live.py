@@ -345,3 +345,60 @@ def test_machine_buttons_not_capped_by_control_limit(c):
         assert mctl(c, "look").status_code in (200, 429)
         pi_next(c)
     assert mctl(c, "look").status_code == 200
+
+
+# ---------- one-press sort ----------
+
+def pi_status(c, token=M_TOKEN, **st):
+    return c.post("/live/machine/status", json=st, headers={"Authorization": f"Bearer {token}"})
+
+
+def test_sort_button_reaches_the_pi_and_status_comes_back(c):
+    pi_next(c)
+    assert mctl(c, "sort").status_code == 200
+    cmd = pi_next(c).json()
+    assert cmd["cmd"] == "sort" and cmd["arg"] == 1
+    assert pi_status(c, token="x" * 32, state="sorting").status_code == 401
+    assert pi_status(c, state="sorting", text="shaking", run_id="20261224-101500", pieces=4, rejects=1,
+                     last="Brick 2 x 4, Red -> bin 1-1", bins={"1-1": 3, "2-8": 1}, chute="none").status_code == 200
+    sort = c.get("/live/machine").json()["sort"]
+    assert sort["active"] and sort["pieces"] == 4 and sort["bins"] == {"1-1": 3, "2-8": 1} and sort["chute"] == "none"
+    assert pi_status(c, state="done", text="Finished", pieces=9).status_code == 200
+    sort = c.get("/live/machine").json()["sort"]
+    assert sort["state"] == "done" and not sort["active"] and sort["pieces"] == 9
+
+
+def test_sort_cannot_be_started_twice_and_blocks_manual_buttons(c):
+    pi_next(c)
+    assert mctl(c, "sort").status_code == 200
+    assert mctl(c, "sort").status_code == 409            # one already waiting
+    pi_next(c)
+    assert mctl(c, "sort").status_code == 409            # the Pi is starting it
+    c.post("/live/machine/result", json={"id": 1, "ok": True, "text": "sorting started"},
+           headers={"Authorization": f"Bearer {M_TOKEN}"})
+    pi_status(c, state="sorting")
+    assert mctl(c, "sort").status_code == 409            # running
+    assert mctl(c, "open").status_code == 409            # manual buttons are off during a sort
+    assert mctl(c, "stop").status_code == 200            # Stop always gets through
+    assert pi_next(c).json()["cmd"] == "stop"
+    pi_status(c, state="stopped")
+    assert mctl(c, "sort").status_code == 200
+
+
+def test_old_sort_press_is_dropped_not_run_late(c):
+    pi_next(c)
+    assert mctl(c, "sort").status_code == 200
+    with live.HUB.lock:
+        live.HUB.mq[0]["at"] -= live.MACHINE_SORT_TTL + 1   # the Pi was busy or offline for a while
+    assert pi_next(c).json() == {}
+    st = c.get("/live/machine").json()
+    assert st["log"][0]["cmd"] == "sort" and not st["log"][0]["ok"] and "Press Sort again" in st["log"][0]["text"]
+
+
+def test_sort_status_goes_stale_when_the_pi_falls_silent(c):
+    pi_next(c)
+    pi_status(c, state="sorting")
+    with live.HUB.lock:
+        live.HUB.m_sort["at"] -= live.MACHINE_SORT_FRESH + 1
+    sort = c.get("/live/machine").json()["sort"]
+    assert sort["state"] == "lost" and not sort["active"]

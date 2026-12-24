@@ -46,7 +46,10 @@ SENSOR_STALE = 90         # seconds without a Pi update before the switches coun
 BIN_CODE = re.compile(r"^(?:[12]-[1-8]|[FB][1-8])$")   # floor-slot now, V14 drawer codes later
 DRAWERS = {"front", "back"}
 NO_STORE = {"Cache-Control": "no-store"}
-MACHINE_CMDS = {"shake", "open", "close", "drop", "look", "identify", "auto", "feed", "stop"}
+MACHINE_CMDS = {"shake", "open", "close", "drop", "look", "identify", "auto", "feed", "stop", "sort"}
+MACHINE_SORT_TTL = 30     # a queued Sort older than this is dropped, never run late (the Pi was busy or offline)
+MACHINE_SORT_FRESH = 20   # seconds a "sorting" status from the Pi stays believed without a new one
+SORT_ACTIVE = {"checking", "sorting", "waiting"}
 MACHINE_QUEUE = 5         # commands waiting for the Pi; more are refused
 MACHINE_STALE = 40        # seconds without a Pi poll before the page shows it offline
 DATA_BASE = "https://raw.githubusercontent.com/jerrekt/Bricked-Sorting/main/web/data/"
@@ -89,6 +92,7 @@ class Hub:
             self.m_seen = 0.0
             self.m_busy: dict | None = None
             self.m_log: deque = deque(maxlen=12)
+            self.m_sort: dict | None = None   # newest one-press sort status from the Pi
 
     def set_bins(self, open_codes: list[str], drawers: list[str]) -> None:
         """The Pi sends the full list of open bins each time; work out what changed."""
@@ -321,11 +325,22 @@ def live_bins(body: Bins, request: Request):
 # The Pi never takes inbound connections: control/poc_manual.py --web long-polls /live/machine/next
 # with BRICKED_MACHINE_TOKEN, runs the command, and posts the outcome to /live/machine/result.
 
+def sort_active() -> bool:
+    """True while the Pi says a one-press sort is running (call with HUB.lock held)."""
+    st = HUB.m_sort
+    return bool(st and st.get("state") in SORT_ACTIVE and time.time() - st.get("at", 0) < MACHINE_SORT_FRESH)
+
+
 def machine_state() -> dict:
     with HUB.lock:
+        sort = dict(HUB.m_sort) if HUB.m_sort else None
+        if sort:
+            sort["active"] = sort_active()
+            if sort["state"] in SORT_ACTIVE and not sort["active"]:
+                sort.update(state="lost", text="No word from the Pi: it may still be sorting. Check the machine.")
         return {"online": time.time() - HUB.m_seen < MACHINE_STALE, "seen_at": HUB.m_seen,
                 "queued": [{"id": c["id"], "cmd": c["cmd"]} for c in HUB.mq],
-                "busy": HUB.m_busy, "log": list(HUB.m_log)}
+                "busy": HUB.m_busy, "log": list(HUB.m_log), "sort": sort}
 
 
 @router.get("/live/machine")
@@ -343,13 +358,52 @@ async def live_machine_next(request: Request, wait: int = 20):
     while True:
         with HUB.lock:
             HUB.m_seen = time.time()
-            if HUB.mq:
+            while HUB.mq:
                 cmd = HUB.mq.popleft()
+                if cmd["cmd"] == "sort" and time.time() - cmd.get("at", 0) > MACHINE_SORT_TTL:
+                    HUB.m_log.appendleft({"id": cmd["id"], "cmd": "sort", "by": cmd.get("by", ""), "ok": False,
+                                          "text": "Sort was not started: the machine did not pick it up in time. Press Sort again.",
+                                          "at": round(time.time(), 3)})
+                    continue
                 HUB.m_busy = dict(cmd, started=round(time.time(), 3))
                 return JSONResponse(cmd, headers=NO_STORE)
         if time.time() >= end:
             return JSONResponse({}, headers=NO_STORE)
         await asyncio.sleep(0.3)
+
+
+class MachineStatus(BaseModel):
+    state: str = ""          # checking, sorting, waiting, paused, done, stopped, error
+    text: str = ""
+    run_id: str = ""
+    pass_no: int = 1
+    pieces: int = 0
+    rejects: int = 0
+    per_min: float = 0
+    last: str = ""
+    started: float = 0
+    chute: str = ""          # usb = chute Arduino on the Pi, none = nothing moves the chute
+    bins: dict[str, int] = {}
+    reasons: dict[str, int] = {}
+
+
+@router.post("/live/machine/status")
+def live_machine_status(body: MachineStatus, request: Request):
+    """The Pi reports its one-press sort (control/poc_manual.py --web): state, counts, last piece."""
+    need_enabled()
+    if not token_ok(request.headers.get("authorization", ""), "BRICKED_MACHINE_TOKEN"):
+        raise HTTPException(401, "bad token")
+    if core.LIMITS.over("live:machine", INGEST_LIMIT, INGEST_WINDOW):
+        raise HTTPException(429, "slow down")
+    core.LIMITS.add("live:machine")
+    st = body.model_dump()
+    st.update(state=st["state"][:20], text=st["text"][:300], last=st["last"][:160], run_id=st["run_id"][:24],
+              chute=st["chute"][:8], bins=dict(list(st["bins"].items())[:40]),
+              reasons=dict(list(st["reasons"].items())[:12]), at=round(time.time(), 3))
+    with HUB.lock:
+        HUB.m_sort = st
+        HUB.m_seen = time.time()
+    return {"ok": True}
 
 
 class MachineResult(BaseModel):
@@ -546,13 +600,19 @@ def live_control(body: Control, request: Request, bg: BackgroundTasks):
         with HUB.lock:
             if time.time() - HUB.m_seen > MACHINE_STALE:
                 raise HTTPException(409, "The Pi is not connected. Start control/poc_manual.py --web on it.")
+            if cmd == "sort":
+                arg = 2.0 if int(body.arg or 1) >= 2 else 1.0   # pass number: 2 = feeding the reject bin again
+                if sort_active() or any(c["cmd"] == "sort" for c in HUB.mq) or (HUB.m_busy or {}).get("cmd") == "sort":
+                    raise HTTPException(409, "The machine is already sorting. Press Stop first.")
+            elif cmd != "stop" and sort_active():
+                raise HTTPException(409, "The machine is sorting: only Stop works until it finishes.")
             if cmd == "stop":
                 HUB.mq.clear()  # stop jumps the queue
                 HUB.mq.appendleft({"id": HUB.m_next, "cmd": cmd, "arg": 0.0, "by": name})
             elif len(HUB.mq) >= MACHINE_QUEUE:
                 raise HTTPException(429, "Wait: the machine still has commands to run.")
             else:
-                HUB.mq.append({"id": HUB.m_next, "cmd": cmd, "arg": arg, "by": name})
+                HUB.mq.append({"id": HUB.m_next, "cmd": cmd, "arg": arg, "by": name, "at": time.time()})
             HUB.m_next += 1
         return {"ok": True, "machine": machine_state()}
     else:
