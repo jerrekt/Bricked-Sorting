@@ -23,7 +23,8 @@ import os
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REASONS = ("no_match", "low_part_score", "no_color", "low_color_score")
+REASONS = ("no_match", "low_part_score", "no_color", "low_color_score",
+           "identify_error")  # identify_error: set by the Pi loop when /identify did not answer
 
 
 def _find_bins():

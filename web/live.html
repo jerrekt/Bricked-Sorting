@@ -28,6 +28,18 @@
 .machine .m-log .wait{opacity:.6}
 .machine #m-status.on{color:#2e8b57}
 .machine #m-status.off{color:#c0392b}
+.machine .m-sort{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0 10px}
+.machine .m-sort .btn{font-size:17px;padding:12px 22px}
+.machine .m-sort .btn.danger{background:#c0392b;color:#fff}
+.machine .m-run{flex:1 1 260px;min-width:0;border-left:4px solid rgba(127,127,127,.4);padding:4px 0 4px 12px}
+.machine .m-run b{display:block;font-size:16px}
+.machine .m-run span{display:block;font-size:13px;opacity:.8;overflow-wrap:anywhere}
+.machine .m-run.go{border-color:#2e8b57}
+.machine .m-run.done{border-color:#2e6fb5}
+.machine .m-run.bad{border-color:#c0392b}
+.machine .m-bins{font:13px/1.6 "IBM Plex Mono",monospace;margin:0 0 8px;overflow-wrap:anywhere}
+.machine details.m-manual{margin-top:6px}
+.machine details.m-manual summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 </style>
 <style>
 .live{padding-top:16px;padding-bottom:24px;display:grid;gap:16px}
@@ -117,7 +129,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script src="assets/intro.js"></script>
 <header class="top"><div class="wrap">
   <a class="logo" href="./"><img class="logo-img" src="assets/logo-320.png" srcset="assets/logo-320.png 1x, assets/logo-720.png 2x" width="127" height="40" alt="Bricked Sorting"></a>
-  <a class="ver" href="https://github.com/jerrekt/Bricked-Sorting/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" title="Site version: what changed">V1.041</a>
+  <a class="ver" href="https://github.com/jerrekt/Bricked-Sorting/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" title="Site version: what changed">V1.042</a>
   <nav><a href="./">About</a><a href="demo.html">Demo</a><a href="live.html" aria-current="page">Live</a><a href="tasks.html">Tasks</a><a href="parts.html">Parts</a><a href="prints.html">Prints</a><a href="camera.html">Camera</a></nav>
 </div></header>
 
@@ -173,8 +185,16 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   </section>
 
   <section class="card machine" id="mach" hidden>
-    <div class="floors-head"><h2>Machine (POC manual control)</h2><span class="muted small" id="m-status">Pi: checking...</span></div>
-    <p class="muted small">Each button runs once on the machine. Team password needed the first time. Stop clears anything waiting.</p>
+    <div class="floors-head"><h2>Machine</h2><span class="muted small" id="m-status">Pi: checking...</span></div>
+    <div class="m-sort">
+      <button class="btn primary" type="button" data-m="sort" id="m-sort">Sort</button>
+      <button class="btn danger" type="button" data-m="stop">Stop</button>
+      <div class="m-run" id="m-run"><b id="m-run-title">Ready</b><span id="m-run-text">Fill the hopper and press Sort. It feeds, scans and drops every piece, and stops by itself when the hopper is empty.</span></div>
+    </div>
+    <p class="m-bins muted" id="m-bins" hidden></p>
+    <details class="m-manual">
+      <summary>Manual buttons (one step at a time)</summary>
+      <p class="muted small">Each button runs once on the machine. Team password needed the first time. They are off while the machine is sorting.</p>
     <div class="ctl m-btns">
       <button class="btn small" type="button" data-m="shake">Shake</button>
       <select id="m-secs" aria-label="Shake time"><option value="0.5">0.5 s</option><option value="1" selected>1 s</option><option value="2">2 s</option><option value="5">5 s</option></select>
@@ -185,8 +205,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <button class="btn small primary" type="button" data-m="drop">Drop</button>
       <button class="btn small primary" type="button" data-m="auto">Auto: next piece</button>
       <button class="btn small" type="button" data-m="feed">Drum feed</button>
-      <button class="btn small danger" type="button" data-m="stop">Stop</button>
     </div>
+    </details>
     <p class="err" id="m-err" role="alert"></p>
     <ul class="m-log" id="m-log"></ul>
   </section>

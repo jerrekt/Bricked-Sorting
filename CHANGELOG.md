@@ -4,6 +4,9 @@ Site and repo version. One bump per merged pull request (see `tools/bump_version
 It counts updates to this repo, not how finished the machine is; the Tasks page shows that.
 V1.001 to V1.014 were numbered afterwards, in merge order.
 
+## V1.042 · 2026-12-24
+- One-press sort: a Sort button on the Live page runs the whole machine until the hopper is empty, then stops by itself; Stop button, live status (pieces, rejects, last piece, per-bin counts); the loop no longer hangs or dies on a stuck piece, a camera hiccup or an identify outage; Pi setup script control/setup_machine.sh
+
 ## V1.041 · 2026-12-24
 - Sorting: unsure pieces go to the reject bin to be fed through again; one shared rule file (identify/sort_rules.py) for the Pi loop, the CT 150 server and bins.json; run log with run id and reject reason per piece
 

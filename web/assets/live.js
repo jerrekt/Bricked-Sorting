@@ -339,7 +339,26 @@
   }
   /* ---------- POC machine buttons: queued on the server, run by the Pi (control/poc_manual.py --web) ---------- */
   var M_LABEL = { shake: 'Shake', look: 'Look', identify: 'Identify', open: 'Open doors', close: 'Close doors',
-                  drop: 'Drop', auto: 'Auto: next piece', feed: 'Drum feed', stop: 'Stop' };
+                  drop: 'Drop', auto: 'Auto: next piece', feed: 'Drum feed', stop: 'Stop', sort: 'Sort' };
+  var SORT_TITLE = { checking: 'Checking the camera', sorting: 'Sorting', waiting: 'Waiting for you', paused: 'Stopped: needs you',
+                     done: 'Finished', stopped: 'Stopped', error: 'Stopped on an error', lost: 'Lost contact with the machine' };
+  var SORT_CLASS = { checking: 'go', sorting: 'go', waiting: 'bad', paused: 'bad', done: 'done', error: 'bad', lost: 'bad' };
+  function drawSort(m) {
+    var s = m.sort, on = !!(s && s.active);
+    $('m-sort').disabled = on || !m.online;
+    Array.prototype.forEach.call(document.querySelectorAll('.m-manual [data-m]'), function (b) { b.disabled = on; });
+    if (!s) return;
+    var mins = s.started ? Math.max(1, Math.round(((on ? Date.now() / 1000 : s.at) - s.started) / 60)) : 0;
+    var nums = s.pieces + (s.pieces === 1 ? ' piece' : ' pieces') + ', ' + s.rejects + ' to the reject bin' +
+               (s.per_min ? ', ' + s.per_min + ' per minute' : '') + (mins ? ', ' + mins + ' min' : '') + (s.pass_no > 1 ? ' (pass ' + s.pass_no + ')' : '');
+    $('m-run').className = 'm-run ' + (SORT_CLASS[s.state] || '');
+    $('m-run-title').textContent = (SORT_TITLE[s.state] || s.state) + (s.run_id ? ' · ' + nums : '');
+    $('m-run-text').textContent = (s.text || '') + (s.last ? ' Last piece: ' + s.last + '.' : '') +
+      (s.chute === 'none' ? ' No chute is connected to the Pi, so pieces are counted per bin but all drop in the same place.' : '');
+    var codes = Object.keys(s.bins || {}).sort();
+    $('m-bins').hidden = !codes.length;
+    $('m-bins').textContent = codes.map(function (c) { return c + ': ' + s.bins[c]; }).join('   ');
+  }
   var mPending = null, mTimer = null;
   function mArg(cmd) { return cmd === 'shake' ? +$('m-secs').value : cmd === 'feed' ? 400 : 0; }
   function mSend(cmd, name, pw) {
@@ -365,12 +384,13 @@
       rows.push('<li' + (l.ok ? '' : ' class="bad"') + '>' + esc(t) + ' · ' + esc(M_LABEL[l.cmd] || l.cmd) + ': ' + esc(l.text) + '</li>');
     });
     $('m-log').innerHTML = rows.join('');
+    drawSort(m);
   }
   function mPoll(fast) {
     clearTimeout(mTimer);
     getJSON(API + '/live/machine').then(function (m) {
       drawMachine(m);
-      mTimer = setTimeout(mPoll, (m.busy || (m.queued || []).length) ? 700 : 4000);
+      mTimer = setTimeout(mPoll, (m.busy || (m.queued || []).length) ? 700 : (m.sort && m.sort.active) ? 1500 : 4000);
     }, function () { mTimer = setTimeout(mPoll, 5000); });
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-m]'), function (b) {

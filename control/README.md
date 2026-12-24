@@ -2,6 +2,41 @@
 
 Runs the whole POC sort: drum -> trays -> doors camera -> `/identify` -> chute -> drop. Agreed with BJ 2026-12-02.
 
+## One-press sort (the Sort button on the Live page)
+Fill the hopper, open the Live page, press **Sort** in the Machine card. The Pi then runs the whole loop by itself
+(drum feed, tray shake, doors camera, `/identify`, bin decision, chute, drop, run log) and **stops by itself** when
+`DONE_EMPTY_FEEDS` (8) drum feeds in a row bring no piece. **Stop** ends it early: trays off, doors shut.
+
+One-time setup on the Pi (after that it starts at every boot):
+```bash
+git -C ~/bricked-machine pull
+bash ~/bricked-machine/control/setup_machine.sh
+```
+It installs the `bricked-machine` service (`poc_manual.py --web --drum`) and asks once for `BRICKED_MACHINE_TOKEN`.
+
+What it does without anyone watching:
+| Situation | What happens |
+|---|---|
+| Before any motor moves | checks: camera gives a fresh picture, identify server answers. A failed check shows on the page and nothing moves |
+| `/identify` fails | 2 more tries on the same photo, then the piece goes to the reject bin (`identify_error`). 3 pieces in a row: stops |
+| Camera gives no picture | 5 tries, 1 s apart, then stops |
+| Piece still on the doors after 3 drops | stops, doors shut (it is not identified again and again) |
+| Something on the doors never goes still (5 times) | stops |
+| Bin lifted out | waits, page says which bin; after 120 s stops |
+| Chute Arduino silent or `ERR` | one retry, then stops |
+| No server for 120 s | stops (the Stop button could not reach the Pi) |
+| Sort pressed twice, or a press the Pi only sees 30 s later | refused / dropped, never run late |
+| Service stopped or Pi shut down | trays off, doors shut (SIGTERM is handled like Ctrl+C) |
+
+"Stops" = trays off, drum released, doors shut, reason on the Live page. Fix it and press Sort again.
+The page shows state, pieces, rejects, pieces per minute, the last piece and the count per bin, live.
+The camera cannot tell an empty hopper from a jammed drum: "Finished" with bricks still in the hopper means a jam.
+The old camera loop (`bricked-camera`) is stopped for the sort and started again after, if it was running.
+Chute: set `CHUTE_PORT=/dev/ttyACM0` in `~/.bricked_camera.env` when the chute Arduino is on the Pi's USB. Without it
+nothing moves the chute, so pieces are identified, counted per bin and logged, but all drop in the same place
+(the page says so). Same thing from a terminal, without the page: `python3 control/poc_machine.py --sort`
+(stop the service first, it holds the same pins: `sudo systemctl stop bricked-machine`).
+
 ## Manual control (`poc_manual.py`)
 For the POC video: run each step by hand, from the keyboard or from the **Machine** panel on the Live page.
 ```bash
@@ -77,6 +112,10 @@ sudo systemctl start bricked-camera
 ## Settings (environment variables)
 | Name | Default | What |
 |---|---|---|
+| DONE_EMPTY_FEEDS | 8 | one-press sort: this many feeds in a row with no piece = finished (about 105 s) |
+| IDENTIFY_TRIES / IDENTIFY_FAILS_MAX | 3 / 3 | tries per piece, then reject bin; pieces in a row before the sort stops |
+| DROP_TRIES / SETTLE_FAILS_MAX / CAMERA_TRIES | 3 / 5 / 5 | door cycles per piece; never-still sightings; photo retries, before the sort stops |
+| BIN_WAIT_MAX / LOST_SERVER_STOP | 120 / 120 | s waiting for a lifted bin; s without the server, before the sort stops |
 | DRUM_STEPS | 400 | drum move per feed (1600 = one motor turn). More pieces per feed = bigger |
 | DRUM_RPM / DRUM_REVERSE | 15 / 1 | 1 = DIR high = counter-clockwise from the hopper, the right way (BJ test 2026-12-03) |
 | TRAY_DUTY | 0.20 | BJ test: 0.05/0.10 did nothing, 0.15/0.20 move; BJ picked 0.20; capped at TRAY_MAX |
