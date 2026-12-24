@@ -19,7 +19,11 @@
  "rules": {
   "brickPattern": "Plain rectangular brick or plate (Brick N x M, Plate N x M; BJ 2026-11-18). Tiles, slopes, round and modified pieces go to floor 2.",
   "platesAreBricks": true,
-  "unknownSlot": 8
+  "unknownSlot": 8,
+  "rejectBin": "2-8",
+  "minPartConfidence": 50,
+  "minColorConfidence": 40,
+  "rejectNote": "A piece whose part score or colour score (percent) is under these goes to rejectBin, to be fed through again. Read by identify/sort_rules.py (Pi loop and CT 150 server). Starting values: set them from a labelled test run."
  },
  "slots": [
   {

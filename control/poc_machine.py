@@ -5,9 +5,14 @@ Agreed with BJ 2026-12-02. Trays V1 + V2 share one D4184, so they always run tog
   FEED   drum turns a SMALL step (DRUM_STEPS) to drop a few pieces onto V1.
   SHAKE  trays pulse (TRAY_ON s on, TRAY_OFF s off). In each off gap the camera checks the doors.
   SETTLE piece seen -> trays off -> wait for STABLE_FRAMES still frames.
-  IDENTIFY one photo of the doors -> /identify -> bin code like "1-3".
+  IDENTIFY one photo of the doors -> /identify -> part + colour, each with a score.
+  DECIDE identify/sort_rules.py turns that into a bin code like "1-3" (same table as the website,
+         web/data/bins.json). Unsure piece (low part score, low colour score, no match) -> REJECT bin,
+         so it can be fed through again instead of landing in a wrong bin.
   ROUTE  chute to that bin (Arduino on USB answers "OK 1-3"), or a fixed wait if the laptop bridge drives it.
   DROP   doors open, check they look empty, doors close -> back to SHAKE.
+  LOG    one row per piece AFTER the drop in ~/poc_runs/run-<run id>.csv (run id = start time),
+         with the scores, the bin, the reject reason and whether the drop worked.
   Trays count as EMPTY when SHAKE runs EMPTY_TIMEOUT s with no piece -> FEED again.
   MAX_EMPTY_FEEDS feeds in a row with no piece -> hopper empty -> PAUSE.
 
@@ -28,12 +33,14 @@ Run (same env file as the camera loop, for IDENTIFY_URL and TRAY_CROP):
   python3 control/poc_machine.py                       # laptop bridge moves the chute
   python3 control/poc_machine.py --chute /dev/ttyACM0  # chute Arduino on the Pi's USB
   python3 control/poc_machine.py --dry-run             # camera + /identify only, no motors move
+  python3 control/poc_machine.py --pass 2              # feeding the reject bin through again (marked in the log)
 Ctrl+C stops everything (trays off, doors shut, drum released).
 
 Pins: TMC2209 EN 22 / STEP 17 / DIR 27, servo 18, trays D4184 13 (see docs/electrical/poc_motor_test.py).
 Settings below can be overridden with environment variables of the same name.
 """
 import argparse
+import csv
 import logging
 import os
 import sys
@@ -51,6 +58,7 @@ if DOORS_ONLY:
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.environ.get("CAMERA_SERVICE_DIR", os.path.join(HERE, "..", "identify")))
 import camera_service as cam  # noqa: E402  (needs IDENTIFY_URL set)
+import sort_rules  # noqa: E402  (shared bin table + reject rules, reads web/data/bins.json)
 
 
 def env(name, default, cast=float):
@@ -81,7 +89,10 @@ SAVE_DEBUG = env("SAVE_DEBUG", 1, int) == 1
 DEBUG_DIR = os.path.expanduser(os.environ.get("DEBUG_DIR", "~/poc_debug"))
 CHUTE_WAIT = env("CHUTE_WAIT", 4)                # s to wait when the laptop bridge drives the chute
 CHUTE_TIMEOUT = env("CHUTE_TIMEOUT", 10)
-UNKNOWN_BIN = os.environ.get("UNKNOWN_BIN", "2-8")
+REJECT_BIN = os.environ.get("REJECT_BIN") or os.environ.get("UNKNOWN_BIN") or sort_rules.REJECT_BIN  # unsure pieces go here
+MIN_CONF = env("MIN_CONF", sort_rules.MIN_CONF)                    # part score (percent) below this -> reject
+MIN_COLOR_CONF = env("MIN_COLOR_CONF", sort_rules.MIN_COLOR_CONF)  # colour score (percent) below this -> reject
+RUN_LOG_DIR = os.path.expanduser(os.environ.get("RUN_LOG_DIR", "~/poc_runs"))
 LIVE_STATE = os.environ.get("LIVE_STATE_URL", "https://bricked-api.adsuaracloud.com/live/state")
 PAUSE_RETRY = env("PAUSE_RETRY", 5)                # s before trying again after a PAUSE (BJ: 60 s too long)
 
@@ -300,6 +311,55 @@ class Doors:
             time.sleep(0.5)
 
 
+class RunLog:
+    """One CSV row per piece, written AFTER the drop, so a row means the piece really left the doors
+    (or says that it did not). One file per start: the run id is the start time. Rejected pieces
+    also get their photo saved next to the file, to see later why the camera was unsure."""
+
+    FIELDS = ["run_id", "pass", "piece", "time", "name", "part_id", "part_score", "color", "color_score",
+              "bin", "reject", "reject_reason", "chute_ok", "doors_clear", "seconds", "server_photo"]
+
+    def __init__(self, pass_no=1, folder=None):
+        self.run_id = time.strftime("%Y%m%d-%H%M%S")
+        self.pass_no = pass_no
+        self.folder = folder or RUN_LOG_DIR
+        os.makedirs(self.folder, exist_ok=True)
+        self.path = os.path.join(self.folder, f"run-{self.run_id}.csv")
+        self.pieces = 0
+        self.reasons = {}
+        with open(self.path, "w", newline="") as f:
+            csv.writer(f).writerow(self.FIELDS)
+        log.info("RUN %s (pass %d): one row per piece in %s", self.run_id, pass_no, self.path)
+
+    def add(self, result, decision, chute_ok, doors_clear, seconds, photo=None):
+        self.pieces += 1
+        reason = decision["reject_reason"]
+        if decision["reject"]:
+            self.reasons[reason] = self.reasons.get(reason, 0) + 1
+            if photo is not None:
+                cv2.imwrite(os.path.join(self.folder, f"run-{self.run_id}_{self.pieces:04d}_{reason}.jpg"), photo)
+        row = [self.run_id, self.pass_no, self.pieces, time.strftime("%Y-%m-%d %H:%M:%S"),
+               result.get("name", ""), result.get("part_id", ""), result.get("confidence", ""),
+               result.get("color", ""), result.get("color_confidence", ""), decision["code"],
+               int(decision["reject"]), reason, int(bool(chute_ok)), int(bool(doors_clear)),
+               f"{seconds:.1f}", result.get("image_filename") or ""]
+        with open(self.path, "a", newline="") as f:
+            csv.writer(f).writerow(row)
+
+    def summary(self):
+        rejects = sum(self.reasons.values())
+        if not self.pieces:
+            return f"RUN {self.run_id}: no pieces"
+        why = ", ".join(f"{n} {r}" for r, n in sorted(self.reasons.items())) or "none"
+        return (f"RUN {self.run_id}: {self.pieces} pieces, {rejects} to the reject bin "
+                f"({100.0 * rejects / self.pieces:.0f} %: {why}). Log: {self.path}")
+
+
+def decide(result):
+    """Bin for one /identify answer, with this run's cutoffs and reject bin."""
+    return sort_rules.decide(result, MIN_CONF, MIN_COLOR_CONF, REJECT_BIN)
+
+
 def pause(hw, why):
     hw.safe()
     log.error("PAUSE: %s. Fix it; trying again in %.0f s (Ctrl+C to stop).", why, PAUSE_RETRY)
@@ -307,17 +367,19 @@ def pause(hw, why):
 
 
 def drop(hw, doors):
-    """Open, shut, then check the SHUT doors are clear (open doors show the chute, not the doors)."""
+    """Open, shut, then check the SHUT doors are clear (open doors show the chute, not the doors).
+    True = the piece left the doors."""
     for attempt in (1, 2):
         hw.doors(True); time.sleep(DOOR_HOLD)
         hw.doors(False); time.sleep(0.3)
         if doors.empty():
-            return
+            return True
         log.info("DROP: piece still on the doors, try %d", attempt)
     pause(hw, "piece still on the doors after 2 drops (see the 'still' picture)")
+    return False
 
 
-def run(hw, chute):
+def run(hw, chute, runlog=None):
     doors = Doors()
     empty_feeds = 0
     hw.doors(False); time.sleep(0.3)
@@ -343,20 +405,28 @@ def run(hw, chute):
                 log.info("DONE: %s piece dropped in %.1f s", name, time.monotonic() - t0)
                 quiet_since = time.monotonic()
                 continue
+            photo = cam.crop_tray(frame)
             try:
-                result = cam.identify(cam.crop_tray(frame), t0)
+                result = cam.identify(photo, t0)
             except Exception as error:
                 pause(hw, f"/identify failed ({error})")
                 continue
-            code = result.get("bin")
-            if not code or code == "NO_LEGO":
-                code = UNKNOWN_BIN  # something is on the doors but it is not a known piece
+            decision = decide(result)  # something is on the doors, so it always gets a bin
+            code = decision["code"]
+            if decision["reject"]:
+                log.info("REJECT (%s): %s %s%%, colour %s %s%% -> reject bin %s, feed it through again",
+                         decision["reject_reason"], result.get("name", "?"), result.get("confidence", "?"),
+                         result.get("color", "?"), result.get("color_confidence", "?"), code)
             while bin_lifted(code):
                 log.info("ROUTE: bin %s is lifted out; waiting", code); time.sleep(3)
             if not chute.cmd(code):
+                if runlog:
+                    runlog.add(result, decision, False, False, time.monotonic() - t0, photo)
                 pause(hw, f"chute did not reach {code}")
                 continue
-            drop(hw, doors)
+            clear = drop(hw, doors)
+            if runlog:
+                runlog.add(result, decision, True, clear, time.monotonic() - t0, photo)
             log.info("DONE: %s -> %s in %.1f s", result.get("name", "?"), code, time.monotonic() - t0)
             quiet_since = time.monotonic()
         log.info("TRAYS EMPTY: no piece for %.0f s", EMPTY_TIMEOUT)
@@ -376,18 +446,26 @@ def main():
     ap.add_argument("--doors-only", action="store_true", help="stage 1: trays + doors only, no /identify, no chute")
     ap.add_argument("--drum", action="store_true", help="also run the drum (off until stage 3)")
     ap.add_argument("--check-camera", action="store_true", help="no motors: print what the detector sees on the shut doors, save 2 pictures")
+    ap.add_argument("--pass", dest="pass_no", type=int, default=1,
+                    help="2 (or more) when the reject bin is being fed through again; written in the run log")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if a.check_camera:
         Doors().check()
         return
     hw = Hardware(a.dry_run, a.drum or os.environ.get("DRUM", "0") == "1")
+    runlog = None if a.doors_only else RunLog(a.pass_no)
+    if runlog:
+        log.info("REJECT RULE: part score under %.0f %% or colour score under %.0f %% -> bin %s",
+                 MIN_CONF, MIN_COLOR_CONF, REJECT_BIN)
     try:
-        run(hw, Chute(a.chute))
+        run(hw, Chute(a.chute), runlog)
     except KeyboardInterrupt:
         log.info("stopped")
     finally:
         hw.safe()
+        if runlog:
+            log.info(runlog.summary())
 
 
 if __name__ == "__main__":

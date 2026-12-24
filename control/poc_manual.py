@@ -70,8 +70,10 @@ class Machine:
             return False, f"identify failed: {error}"
         if str(r.get("bin", "")).upper() == "NO_LEGO":
             return True, "identify: no LEGO seen"
-        return True, (f"{r.get('name', '?')} ({r.get('color', '?')}) -> bin {r.get('bin', '?')}, "
-                      f"{r.get('confidence', '?')} %, {time.monotonic() - t0:.1f} s")
+        d = pm.decide(r)
+        where = f"REJECT bin {d['code']} ({d['reject_reason']})" if d["reject"] else f"bin {d['code']}"
+        return True, (f"{r.get('name', '?')} {r.get('confidence', '?')} %, {r.get('color', '?')} "
+                      f"{r.get('color_confidence', '?')} % -> {where}, {time.monotonic() - t0:.1f} s")
 
     def drop(self):
         self.hw.doors(True); time.sleep(pm.DOOR_HOLD); self.hw.doors(False); time.sleep(0.3)

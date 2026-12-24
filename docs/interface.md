@@ -18,6 +18,8 @@ Live page "Start simulator" ──fake pieces───────────�
 ## What `/identify` returns (CT 150, read 2026-10-24)
 `name`, `part_id`, `category`, `confidence` (percent), `shape`, `bin`, `bin_number` (1-16), `floor`, `slot`, `color`, `color_bucket`, `rgb`, `color_confidence`, `box`, `image_url`. No piece: `bin` = `NO_LEGO`, `bin_number` 0. The Live page and the bins use only `floor` and `slot`.
 
+After `deploy/sort-rules-ct150.sh` (2026-12-24) the answer follows `identify/sort_rules.py`: `bin` is the chute code (`1-3`, not `BRICK_GREEN`; the old name is in `legacy_bin`), `code` is the same, `reject` (true/false) and `reject_reason` are added, and `floor`, `slot`, `bin_number`, `color_bucket` and `rgb` point at that same bin. `floor` and `slot` still count from 0 in this answer. The Pi loop does not depend on this: it works out the bin itself from `name`, `confidence`, `color` and `color_confidence` with the same file.
+
 ## Live service (https://bricked-api.adsuaracloud.com)
 | Route | Who | What |
 |---|---|---|
